@@ -35,9 +35,16 @@ internal class PublicProviderCatalog(context: Context) {
         catch (_: Exception) { null }
     }
     private val routeSeeds by lazy {
-        try { app.assets.open("public-provider-route-seeds.json").bufferedReader().use {
-            JSONObject(it.readText()).takeIf { root -> root.optInt("schemaVersion") == 1 }
-        } ?: JSONObject() } catch (_: Exception) { JSONObject() }
+        cachedRouteSeeds?.let { return@lazy it }
+        val loaded = try {
+            app.assets.open("public-provider-route-seeds.json").bufferedReader().use {
+                JSONObject(it.readText()).takeIf { root -> root.optInt("schemaVersion") == 1 }
+            }
+        } catch (_: Exception) { null } ?: JSONObject()
+        if (loaded.length() > 0) synchronized(assetCacheLock) {
+            if (cachedRouteSeeds == null) cachedRouteSeeds = loaded
+        }
+        loaded
     }
     private fun routeCandidates(type: String, tmdb: String): List<Pair<String, String>> {
         val rows = routeSeeds.optJSONArray("rows") ?: return emptyList()
@@ -64,7 +71,8 @@ internal class PublicProviderCatalog(context: Context) {
         return result
     }
     private val candidates by lazy {
-        try {
+        cachedCandidates?.let { return@lazy it }
+        val loaded = try {
             val root = JSONObject(app.assets.open("public-provider-catalog.json").bufferedReader().use { it.readText() })
             val rows = root.optJSONArray("rows") ?: JSONArray()
             val result = mutableMapOf<String, MutableList<Pair<String, String>>>()
@@ -77,9 +85,14 @@ internal class PublicProviderCatalog(context: Context) {
             }
             result.mapValues { it.value.distinct() }
         } catch (_: Exception) { emptyMap() }
+        if (loaded.isNotEmpty()) synchronized(assetCacheLock) {
+            if (cachedCandidates == null) cachedCandidates = loaded
+        }
+        loaded
     }
     private val hotstarTitles by lazy {
-        try {
+        cachedHotstarTitles?.let { return@lazy it }
+        val loaded = try {
             val root = JSONObject(app.assets.open("public-hotstar-catalog.json").bufferedReader().use { it.readText() })
             val rows = root.optJSONArray("rows") ?: JSONArray()
             val result = mutableMapOf<String, MutableList<Pair<String, String>>>()
@@ -93,6 +106,10 @@ internal class PublicProviderCatalog(context: Context) {
             }
             result.mapValues { it.value.distinct() }
         } catch (_: Exception) { emptyMap() }
+        if (loaded.isNotEmpty()) synchronized(assetCacheLock) {
+            if (cachedHotstarTitles == null) cachedHotstarTitles = loaded
+        }
+        loaded
     }
     fun hotstarTitles(type: String, title: String): List<Pair<String, String>> {
         val normalized = PublicIdentityDiscovery.normalize(title)
@@ -213,6 +230,10 @@ internal class PublicProviderCatalog(context: Context) {
         private val NATIVE_ID = Regex("[0-9]{5,20}")
         private val PRIME_ID = Regex("[A-Z0-9]{10,30}")
         private val NORMALIZED_TITLE = Regex("[a-z0-9]+")
+        private val assetCacheLock = Any()
+        @Volatile private var cachedRouteSeeds: JSONObject? = null
+        @Volatile private var cachedCandidates: Map<String, List<Pair<String, String>>>? = null
+        @Volatile private var cachedHotstarTitles: Map<String, List<Pair<String, String>>>? = null
         private val refreshScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         internal const val FEED_URL = "https://raw.githubusercontent.com/alitrial2025/netflix-tv/main/catalogs/provider-identities.json"
         internal fun parseFeed(root: JSONObject, now: Long, allowStale: Boolean = false): Feed {

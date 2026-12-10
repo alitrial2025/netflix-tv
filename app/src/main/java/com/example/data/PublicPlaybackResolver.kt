@@ -56,7 +56,6 @@ internal class PublicPlaybackResolver(client: OkHttpClient, baseUrl: String = Pr
     suspend fun resolve(title: String, year: String, type: String, season: Int, episode: Int, tmdbId: String = ""): PublicPlaybackResult = withTimeout(28_000L) {
         if (normalize(title).isEmpty() || type !in listOf("movie", "tv") || type == "tv" && (season < 1 || episode < 1))
             throw IOException("Invalid title or episode selection")
-        val probeBudget = PlaybackProbeBudget(System.nanoTime() + 28_000_000_000L)
         if (backgroundCatalogRefresh) runtimeConfig?.refreshInBackground()
         fun checkAvailableRoute() {
             val remaining = if (cookieFreeRoutes) minOf(PlaybackServiceGate.remainingMs(), NewTvPlaybackGate.remainingMs())
@@ -80,6 +79,8 @@ internal class PublicPlaybackResolver(client: OkHttpClient, baseUrl: String = Pr
                 if (cookieFreeRoutes) resolved.entries.firstOrNull { (cachedKey, result) ->
                     result.route == PlaybackRoute.NEWTV && cachedKey.copy(revision = key.revision) == key && fresh(result)
                 }?.let { return@withLock it.value }
+                if (tmdbId.matches(Regex("[1-9][0-9]*"))) catalog?.candidates(type, tmdbId)
+                val probeBudget = PlaybackProbeBudget(System.nanoTime() + 28_000_000_000L)
                 val result = Run(settings, probeBudget).resolve(title, year, type, season, episode, tmdbId)
                 resolved.entries.removeAll { (cachedKey, cached) ->
                     cached.expiresAt - now <= StreamSessionPolicy.EXPIRY_MARGIN_MS ||
