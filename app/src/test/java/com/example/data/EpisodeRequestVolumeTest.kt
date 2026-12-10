@@ -58,7 +58,7 @@ class EpisodeRequestVolumeTest {
         val body = when(request.url.encodedPath) {
             "/search.php", "/mobile/pv/search.php" -> """{"searchResult":[]}"""
             "/mobile/hs/post.php" -> """{"status":"y","title":"Lanterns","year":"2026","type":"t","episodes":[{"id":"1271684191","s":"S1","ep":"E1"},{"id":"1271684192","s":"S1","ep":"E2"},{"id":"1271684193","s":"S1","ep":"E3"}]}"""
-            "/mobile/hs/playlist.php" -> """{"sources":[{"file":"https://net52.cc/mobile/hs/hls/${request.url.queryParameter("id")}.m3u8?in=issued"}]}"""
+            "/mobile/hs/playlist.php" -> """{"sources":[{"file":"https://net89.cc/mobile/hs/hls/${request.url.queryParameter("id")}.m3u8?in=issued"}]}"""
             else -> if (request.url.encodedPath.contains("/hls/"))
                 "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=500000\nhttps://s1.freecdn1.top/${request.url.pathSegments.last()}.m3u8?in=issued-video"
             else "#EXTM3U\n#EXTINF:10,\nsegment.ts" + if (live) "" else "\n#EXT-X-ENDLIST"
@@ -116,7 +116,7 @@ class EpisodeRequestVolumeTest {
         try { resolver.resolve("Lanterns", "2026", "tv", 1, 2, "95350"); fail("503 accepted") }
         catch (error: IOException) { assertEquals("Playback endpoint unavailable (HTTP 503)", error.message) }
         assertEquals("Next sends its playlist/master and at most two alternate-catalog searches; no stale-ID repair for 503", 8, seen.size)
-        assertEquals("1271684192", catalog.episodeCatalog.episode("https://net52.cc/", "hs", "1271680756", 1, 2, System.currentTimeMillis()))
+        assertEquals("1271684192", catalog.episodeCatalog.episode("https://net89.cc/", "hs", "1271680756", 1, 2, System.currentTimeMillis()))
         assertEquals(1, seen.count { it.url.encodedPath.endsWith("post.php") })
         assertFalse(seen.any { it.url.encodedPath.contains("episodes.php") })
         assertEquals(2, seen.count { it.url.encodedPath.contains("search") })
@@ -125,7 +125,7 @@ class EpisodeRequestVolumeTest {
     @Test fun handoffIsSingleUseExactUrlHeaderScopedAndExpiresBeforeRefresh() {
         val url = "https://cdn.example/one.m3u8?in=issued"
         val body = "#EXTM3U\n#EXTINF:10,\nsegment.ts\n#EXT-X-ENDLIST"
-        val headers = mapOf("Referer" to "https://net52.cc/", "Origin" to "https://net52.cc")
+        val headers = mapOf("Referer" to "https://net89.cc/", "Origin" to "https://net89.cc")
         VerifiedManifestHandoff.offer(url, headers, body)
         assertNull(VerifiedManifestHandoff.take(url.replace("issued", "different"), headers))
         assertNull(VerifiedManifestHandoff.take(url, headers + ("Authorization" to "Bearer other")))

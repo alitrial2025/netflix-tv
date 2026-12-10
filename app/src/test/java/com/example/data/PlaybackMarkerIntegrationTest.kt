@@ -38,7 +38,7 @@ class PlaybackMarkerIntegrationTest {
             }
             else -> throw AssertionError("Unexpected marker source")
         } }
-        val stream = NetMirrorStream("https://cdn.example/media.m3u8", mapOf("Referer" to "https://net52.cc/"),
+        val stream = NetMirrorStream("https://cdn.example/media.m3u8", mapOf("Referer" to "https://net89.cc/"),
             listOf(Caption("https://cdn.example/chapters.vtt", "Chapters", "chapters")), "fixture", Long.MAX_VALUE, "Fixture")
         val repository = PlaybackMarkerRepository(client)
         val result = repository.markers("95350", "tt0903747", true, 1, 2, 1_800_000, stream)

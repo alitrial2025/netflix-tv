@@ -4,11 +4,11 @@ import { resolve, join } from 'node:path';
 const args = process.argv.slice(2);
 const option = key => { const i = args.indexOf(key); return i >= 0 ? args[i + 1] : undefined; };
 if (args.includes('--help')) {
- console.log('node audit-four-shows.mjs [--base-url https://net52.cc] [--session-file PRIVATE/session.json] [--private-dir PRIVATE] [--report report.json]');
+ console.log('node audit-four-shows.mjs [--base-url https://net89.cc] [--session-file PRIVATE/session.json] [--private-dir PRIVATE] [--report report.json]');
  process.exit(0);
 }
 let reportPath;
-const probe=new Probe({appProfile:'tv',baseUrl:option('--base-url') || 'https://net52.cc',privateDir:option('--private-dir'),sessionFile:option('--session-file'),deadlineAt:Date.now()+240000,requestTimeoutMs:8000,handshakeTimeoutMs:58000,segmentCount:1,decodeSample:false});
+const probe=new Probe({appProfile:'tv',baseUrl:option('--base-url') || 'https://net89.cc',privateDir:option('--private-dir'),sessionFile:option('--session-file'),deadlineAt:Date.now()+240000,requestTimeoutMs:8000,handshakeTimeoutMs:58000,segmentCount:1,decodeSample:false});
 const targets=[{title:'Smallville',year:2001,season:3,episode:1},{title:'Silo',year:2023,season:1,episode:1},{title:'Ironheart',year:2025,season:1,episode:1},{title:'Mr. Robot',year:2015,season:1,episode:1}];
 const runs=[];
 const terminal=new Set(['rate_limited','home_unavailable','addhash_missing','verification_cookie_missing','proxy_connect_failed','audit_budget_exceeded']);

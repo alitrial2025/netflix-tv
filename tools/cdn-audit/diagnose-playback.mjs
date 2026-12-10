@@ -33,7 +33,7 @@ const UA = 'Mozilla/5.0 (Linux; Android 16; sdk_gphone64_x86_64 Build/BE2A.25053
 const SEC_CH_UA = '"Not(A:Brand";v="99", "Android WebView";v="133", "Chromium";v="133"';
 const FREECDN_HASH1 = '235ca31540ab8d90fcef4a00de8a247c';
 const OTTS = ['nf', 'pv', 'hs', 'dp', 'hb', 'atp', 'pm', 'pc', 'hlu'];
-const DOMAIN_POOL = ['net52.cc', 'netmirror.app', 'netmirror.gg', 'mobidetects.com', 'mobidetect.art'];
+const DOMAIN_POOL = ['net89.cc', 'netmirror.app', 'netmirror.gg', 'mobidetects.com', 'mobidetect.art'];
 const TTL_MS = 10 * 3600_000 - 60_000;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -1156,8 +1156,8 @@ class Diagnosis {
       this.log('cookie_boundary', 'FAIL', { test: 'cdn_manifest_no_cookie', error: e.message });
     }
 
-    // 7. Net52 search — WITHOUT cookies
-    console.log('  [7/8] Net52 search WITHOUT cookies...');
+    // 7. Net89 search — WITHOUT cookies
+    console.log('  [7/8] Net89 search WITHOUT cookies...');
     try {
       const searchUrl = `https://${this.activeDomain}/mobile/search.php?s=avatar&t=${Math.floor(Date.now()/1000)}`;
       const res7 = await httpRequest(searchUrl, {
@@ -1172,8 +1172,8 @@ class Diagnosis {
       this.log('cookie_boundary', 'FAIL', { test: 'search_no_cookie', error: e.message });
     }
 
-    // 8. Net52 HLS (master) — WITHOUT cookies
-    console.log('  [8/8] Net52 HLS master WITHOUT cookies...');
+    // 8. Net89 HLS (master) — WITHOUT cookies
+    console.log('  [8/8] Net89 HLS master WITHOUT cookies...');
     try {
       const token = buildToken(FREECDN_HASH1, createHash('md5').update(Math.floor(Date.now()/1000).toString() + contentId).digest('hex'), Math.floor(Date.now()/1000).toString(), 'ek', 'm');
       const hlsUrl = `https://${this.activeDomain}/mobile/hls/${contentId}.m3u8?in=${token}&hd=off&lang=eng&hp=yes`;
@@ -1182,11 +1182,11 @@ class Diagnosis {
       });
       const isHls8 = res8.body.includes('#EXTM3U');
       this.log('cookie_boundary', isHls8 ? 'OK' : 'FAIL', {
-        test: 'net52_hls_no_cookie', httpStatus: res8.status, bytes: res8.body.length,
-        isHls: isHls8, message: `Net52 HLS NO cookies: HTTP ${res8.status} | HLS=${isHls8} | ${res8.body.length}B`
+        test: 'net89_hls_no_cookie', httpStatus: res8.status, bytes: res8.body.length,
+        isHls: isHls8, message: `Net89 HLS NO cookies: HTTP ${res8.status} | HLS=${isHls8} | ${res8.body.length}B`
       });
     } catch (e) {
-      this.log('cookie_boundary', 'FAIL', { test: 'net52_hls_no_cookie', error: e.message });
+      this.log('cookie_boundary', 'FAIL', { test: 'net89_hls_no_cookie', error: e.message });
     }
 
     // Print summary

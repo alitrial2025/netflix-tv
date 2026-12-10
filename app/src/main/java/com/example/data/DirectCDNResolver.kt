@@ -120,7 +120,6 @@ class DirectCDNResolver(private val context: Context, clientOverride: OkHttpClie
     private val publicPlayback = PublicPlaybackResolver(client, catalog = PublicProviderCatalog(context),
         backgroundCatalogRefresh = clientOverride == null, runtimeConfig = publicConfig,
         newTv = NewTvPlaybackResolver(client, endpointCache = NewTvEndpointCache(context)))
-    private val captchaFallback = CaptchaFallbackResolver(context, client, runtimeConfig = publicConfig)
     val requiresWarmSession: Boolean get() = false
 
     private val SEC_CH_UA = "\"Not(A:Brand\";v=\"99\", \"Android WebView\";v=\"133\", \"Chromium\";v=\"133\""
@@ -264,8 +263,8 @@ class DirectCDNResolver(private val context: Context, clientOverride: OkHttpClie
         false
     }
 
-    private var activeDomain: String = "net52.cc"
-    private val DOMAIN_POOL = listOf("net52.cc", "netmirror.app", "netmirror.gg", "mobidetect.art")
+    private var activeDomain: String = ProviderRuntimeConfig.DEFAULT_HOST
+    private val DOMAIN_POOL = ProviderRuntimeConfig.MIRROR_FALLBACKS
 
     private suspend fun resolveActiveDomain(): String = withContext(Dispatchers.IO) {
         // Capture the configured origin and fallback pool once for this attempt.
@@ -363,7 +362,7 @@ class DirectCDNResolver(private val context: Context, clientOverride: OkHttpClie
                     val json = array.getJSONObject(i)
                     val fetchedAt = json.optLong("fetchedAt", 0L)
                     if (StreamSessionPolicy.isFresh(fetchedAt, System.currentTimeMillis())) {
-                        val domain = json.optString("domain", "net52.cc")
+                        val domain = json.optString("domain", ProviderRuntimeConfig.PREVIOUS_HOST)
                         val addhashRaw = json.optString("addhashRaw")
                         val addhashEncoded = json.optString("addhashEncoded")
                         val tHashTEncoded = json.optString("tHashTEncoded", "")
@@ -385,7 +384,7 @@ class DirectCDNResolver(private val context: Context, clientOverride: OkHttpClie
                     val json = JSONObject(legacy)
                     val fetchedAt = json.optLong("fetchedAt", 0L)
                     if (StreamSessionPolicy.isFresh(fetchedAt, System.currentTimeMillis())) {
-                        val domain = json.optString("domain", "net52.cc")
+                        val domain = json.optString("domain", ProviderRuntimeConfig.PREVIOUS_HOST)
                         val addhashRaw = json.optString("addhashRaw")
                         val addhashEncoded = json.optString("addhashEncoded")
                         val tHashTEncoded = json.optString("tHashTEncoded", "")
@@ -2021,7 +2020,7 @@ class DirectCDNResolver(private val context: Context, clientOverride: OkHttpClie
             )
         }
 
-        // Construct master multivariant playlist with all real audio tracks from net52
+        // Construct master multivariant playlist with all real audio tracks from net89
         var masterBody = masterManifestCache[contentId]?.takeIf { CdnRoutePolicy.manifestTokensAreFresh(it, System.currentTimeMillis()) }
         // A valid video-only master is complete metadata. Refetching it and
         // guessing a legacy audio path adds two requests without discovering
@@ -2058,7 +2057,7 @@ class DirectCDNResolver(private val context: Context, clientOverride: OkHttpClie
                     Log.d("DirectCDN", "✅ Fetched provider master HLS metadata for $contentId")
                 }
             } catch (e: Exception) { rethrowControlFailure(e);
-                Log.w("DirectCDN", "Could not fetch master HLS from net52 for $contentId: ${e.message}")
+                Log.w("DirectCDN", "Could not fetch master HLS from net89 for $contentId: ${e.message}")
             }
         }
 
@@ -2281,13 +2280,7 @@ class DirectCDNResolver(private val context: Context, clientOverride: OkHttpClie
         val key = "${type}_${movie.id}_${season}_${episode}"
         streamCache[key]?.takeIf { it.sessionVersion == generation && playbackCooldownMillis(it.sourceId) == 0L && it.expiresAt - System.currentTimeMillis() > StreamSessionPolicy.EXPIRY_MARGIN_MS }?.let { return@withTimeoutOrNull it }
         val info = getTmdbInfo(movie.id, type, movie.title, movie.year)
-        val source = try {
-            publicPlayback.resolve(info.title, info.year, type, season, episode, movie.id)
-        } catch (primaryError: PlaybackRateLimitedException) { throw primaryError }
-        catch (primaryError: java.io.IOException) {
-            try { captchaFallback.resolve(info.title, info.year, type, season, episode, movie.id) }
-            catch (_: java.io.IOException) { throw primaryError }
-        }
+        val source = publicPlayback.resolve(info.title, info.year, type, season, episode, movie.id)
         val stream = NetMirrorStream(source.url, source.headers, source.captions, "Public HLS [${source.ott.uppercase()}] [${source.route.label}]", source.expiresAt, info.title, sessionVersion = generation)
         currentCoroutineContext().ensureActive()
         synchronized(sessionStateLock) {
@@ -2340,7 +2333,7 @@ class DirectCDNResolver(private val context: Context, clientOverride: OkHttpClie
                 // Public Home reachability cannot validate a playback session.
                 val session = ensureSession()
                 verifyStoredSession(session, renewOnAmbiguity = true)
-                throw Exception("DirectCDN: No net52 search results across OTTs for \"$effectiveTitle\" ($effectiveYear)")
+                throw Exception("DirectCDN: No net89 search results across OTTs for \"$effectiveTitle\" ($effectiveYear)")
             }
             contentIdCache[titleKey] = res
             com.example.ui.util.AppDiagnosticsLogger.event("Stream", "🔍 Search resolved for \"$effectiveTitle\" -> id=${res.id}, ott=${res.ott.uppercase()}")

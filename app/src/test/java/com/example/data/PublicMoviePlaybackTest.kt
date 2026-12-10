@@ -53,7 +53,51 @@ class PublicMoviePlaybackTest {
             }
         }, catalog = catalog, backgroundCatalogRefresh = false)
         assertEquals(netflixId, resolver.resolve(title, "2024", "movie", 0, 0, "999999111").contentId)
-        assertFalse(seen.any { it.url.host != "net52.cc" && it.url.host != "cdn.example" })
+        assertFalse(seen.any { it.url.host != "net89.cc" && it.url.host != "cdn.example" })
+    }
+
+    @Test fun publicProviderRedirectChangesOriginForPlaylistAndMediaRequests() = runBlocking {
+        for ((oldHost, newHost) in listOf("net52.cc" to "net89.cc", "net89.cc" to "net95.cc")) {
+            val seen = mutableListOf<Request>()
+            val http = OkHttpClient.Builder().addInterceptor { chain ->
+                val request = chain.request()
+                synchronized(seen) { seen += request }
+                assertNull(request.header("Cookie"))
+                assertNull(request.header("Authorization"))
+                val response = Response.Builder().request(request).protocol(Protocol.HTTP_1_1).message("fixture")
+                val body = when {
+                    request.url.host == oldHost -> {
+                        assertEquals("/search.php", request.url.encodedPath)
+                        response.header("Location", request.url.newBuilder().host(newHost).build().toString()).code(301)
+                        ""
+                    }
+                    request.url.encodedPath == "/search.php" -> {
+                        assertEquals(title, request.url.queryParameter("s"))
+                        response.code(200)
+                        """{"searchResult":[{"id":"$netflixId","t":"$title","type":"m","y":"2024"}]}"""
+                    }
+                    request.url.encodedPath == "/mobile/playlist.php" -> {
+                        assertEquals(newHost, request.url.host)
+                        response.code(200)
+                        """{"sources":[{"label":"Auto","file":"/mobile/hls/rejected.m3u8?in=unknown::ek"},
+                            {"file":"https://cdn.example/fixture.m3u8?in=issued"}]}"""
+                    }
+                    request.url.encodedPath == "/fixture.m3u8" -> {
+                        assertEquals("https://$newHost", request.header("Origin"))
+                        assertEquals("https://$newHost/", request.header("Referer"))
+                        response.code(200)
+                        "#EXTM3U\n#EXTINF:10,\nsegment.ts"
+                    }
+                    else -> throw AssertionError("Unexpected mirror request: ${request.url}")
+                }
+                response.body(body.toResponseBody()).build()
+            }.build()
+            val resolver = PublicPlaybackResolver(http, baseUrl = "https://$oldHost", cookieFreeRoutes = false)
+            val result = resolver.resolve(title, "2024", "movie", 0, 0)
+            assertEquals("https://$newHost", result.headers["Origin"])
+            assertEquals("https://cdn.example/fixture.m3u8?in=issued", result.url)
+            assertEquals(1, seen.count { it.url.host == oldHost })
+        }
     }
 
     @Test fun exactPrimeMovieKeepsCatalogNamespaceAndOpaqueId() = runBlocking {

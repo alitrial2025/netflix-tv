@@ -29,7 +29,7 @@ internal class PlaybackProbeBudget(
     fun directMs(): Long = minOf(2_000L, availableMs())
 }
 
-/** NewTV is an independent service; its Retry-After must never poison the net52 queue. */
+/** NewTV is an independent service; its Retry-After must never poison the provider queue. */
 internal open class CookieFreePlaybackGate(nowMs: () -> Long = android.os.SystemClock::elapsedRealtime) {
     private val cooldown = PlaybackRequestCooldown(nowMs)
     private val queue = Mutex()
@@ -377,9 +377,11 @@ internal class NewTvPlaybackResolver(
         if (expectedMovieTitle != null) onMovieIdentityVerified?.invoke()
         val master = PlaybackUrlPolicy.resolve(base, data.optString("video_link"))
         if (!master.encodedPath.endsWith(".m3u8", ignoreCase = true)) throw IOException("Invalid NewTV HLS URL")
-        val referer = data.optString("referer").ifBlank { "https://net52.cc/" }
-        val refererUrl = PlaybackUrlPolicy.resolve("https://net52.cc/".toHttpUrl(), referer)
-        if (refererUrl.host != "net52.cc") throw IOException("Invalid NewTV referer")
+        val defaultReferer = ProviderRuntimeConfig.DEFAULT_BASE.toHttpUrl()
+        val referer = data.optString("referer").ifBlank { defaultReferer.toString() }
+        val refererUrl = PlaybackUrlPolicy.resolve(defaultReferer, referer)
+        if (refererUrl.port != 443 || !ProviderRuntimeConfig.isProviderMirrorHost(refererUrl.host))
+            throw IOException("Invalid NewTV referer")
         val headers = mapOf("User-Agent" to apiHeaders.getValue("User-Agent"), "Referer" to refererUrl.toString())
         val expiry = CookieFreeManifestValidator { manifestUrl, manifestHeaders -> fetch(manifestUrl, manifestHeaders) }
             .validate(master, headers, sourceId = "[NewTV]")

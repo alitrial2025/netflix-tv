@@ -42,7 +42,7 @@ internal class GuardedPlaybackDataSourceFactory(
             val isManifest = dataSpec.uri.path?.endsWith(".m3u8", true) == true
             val providerHost = dataSpec.uri.host.orEmpty()
             val usesPlaybackProvider = newTv || providerHost.contains("freecdn", true) ||
-                providerHost in listOf("net52.cc", "netmirror.app", "netmirror.gg", "mobidetect.art") ||
+                ProviderRuntimeConfig.isProviderMirrorHost(providerHost) ||
                 dataSpec.uri.path?.startsWith("/files/") == true ||
                 (dataSpec.uri.scheme == "file" && dataSpec.uri.lastPathSegment?.startsWith("master_") == true)
             if (isManifest) {

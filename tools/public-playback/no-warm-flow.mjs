@@ -60,7 +60,7 @@ export function appMasterRequest(source, contentId, baseUrl, timestamp = Math.fl
 }
 
 export class NoWarmFlow {
-  constructor({ baseUrl = 'https://net52.cc', seasonMappings = VERIFIED_SEASONS,
+  constructor({ baseUrl = 'https://net89.cc', seasonMappings = VERIFIED_SEASONS,
     requestTimeoutMs = 10000, titleTimeoutMs = 45000, allowLocalFixtures = false, appClientMode = false } = {}) {
     this.base = new URL(baseUrl).origin; this.seasonMappings = seasonMappings;
     this.requestTimeoutMs = requestTimeoutMs; this.titleTimeoutMs = titleTimeoutMs;
@@ -287,7 +287,7 @@ export class NoWarmFlow {
 async function main() {
   const args = process.argv.slice(2); const option = k => { const i = args.indexOf(k); return i < 0 ? undefined : args[i + 1]; };
   if (args.includes('--help')) {
-    console.log('node no-warm-flow.mjs [--targets targets.json] [--season-map mappings.json] [--base-url https://net52.cc] [--report result.json] [--app-client-mode]\nNo handshake, session-file, authentication cookies or ID guessing. --app-client-mode uses the existing public app master-request parameters for same-origin placeholders; issued CDN signatures stay unchanged. Default: 10 mixed titles across 9 configured catalogs.'); return;
+    console.log('node no-warm-flow.mjs [--targets targets.json] [--season-map mappings.json] [--base-url https://net89.cc] [--report result.json] [--app-client-mode]\nNo handshake, session-file, authentication cookies or ID guessing. --app-client-mode uses the existing public app master-request parameters for same-origin placeholders; issued CDN signatures stay unchanged. Default: 10 mixed titles across 9 configured catalogs.'); return;
   }
   const targets = option('--targets') ? JSON.parse(await readFile(option('--targets'), 'utf8')) : TARGETS;
   const seasonMappings = option('--season-map') ? JSON.parse(await readFile(option('--season-map'), 'utf8')) : VERIFIED_SEASONS;

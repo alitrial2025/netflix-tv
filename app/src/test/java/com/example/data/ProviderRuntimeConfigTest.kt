@@ -44,13 +44,11 @@ class ProviderRuntimeConfigTest {
                 "/title/81458416" -> """<script type="application/ld+json">{"@type":"Movie","name":"Fixture Film","datePublished":"2024-01-01"}</script>""" to 200
                 "/mobile/playlist.php" -> {
                     assertEquals("net53.cc", request.url.host)
-                    """{"sources":[{"file":"/mobile/hls/81458416.m3u8?in=unknown::ek"}]}""" to 200
+                    """{"sources":[{"file":"/mobile/hls/81458416.m3u8?in=issued-provider"}]}""" to 200
                 }
                 "/mobile/hls/81458416.m3u8" -> {
                     assertEquals("net53.cc", request.url.host)
-                    val parts = request.url.queryParameter("in")!!.split("::")
-                    assertEquals("cccccccccccccccccccccccccccccccc", parts[0])
-                    assertEquals("future", parts[3])
+                    assertEquals("issued-provider", request.url.queryParameter("in"))
                     "#EXTM3U\n#EXTINF:10,\nsegment.ts" to 200
                 }
                 else -> throw AssertionError("Unexpected fixture path")
@@ -92,24 +90,51 @@ class ProviderRuntimeConfigTest {
             val invalid = JSONObject().put("providerBaseUrl", base).put("tokenHint", JSONObject().put("hash1", "bad").put("masterMode", "a::b"))
             assertEquals(previous, ProviderRuntimeConfig.parse(invalid, previous))
         }
-        val issued = "https://cdn.example/mobile/hls/movie.m3u8?in=issued::independent&lang=eng"
-        assertEquals(issued, ProviderMasterRequest.resolve(issued, "81458416", previous.baseUrl, previous))
-        val providerIssued = "https://net53.cc/mobile/hls/movie.m3u8?in=issued::independent&lang=eng"
-        assertEquals(providerIssued, ProviderMasterRequest.resolve(providerIssued, "81458416", previous.baseUrl, previous))
     }
 
     @Test fun bootstrapCandidatesPreferConfiguredHostAndRemainFixedForThatAttempt() {
         val settings = ProviderRuntimeConfig.Snapshot("https://net53.cc")
-        val fallbacks = mutableListOf("net52.cc", "net53.cc", "netmirror.app", "localhost", "net52.cc/path")
+        val fallbacks = mutableListOf("net89.cc", "net53.cc", "netmirror.app", "localhost", "net89.cc/path")
         val candidates = settings.bootstrapDomains(fallbacks)
         fallbacks.clear()
-        assertEquals(listOf("net53.cc", "net52.cc", "netmirror.app"), candidates)
+        assertEquals(listOf("net53.cc", "net89.cc", "netmirror.app"), candidates)
+    }
+
+    @Test fun retiredProviderConfigMovesToNewDomainWithoutReusingItsSession() {
+        prefs().edit().putString("remote_provider_base_url", "https://net52.cc/").commit()
+        val runtime = ProviderRuntimeConfig(context, client { "" to 503 }, name)
+        assertEquals("https://net89.cc", runtime.snapshot().baseUrl)
+        val oldRemote = JSONObject().put("providerBaseUrl", "https://net52.cc")
+        assertEquals("https://net89.cc", ProviderRuntimeConfig.parse(oldRemote).baseUrl)
+        assertEquals(listOf("net89.cc", "netmirror.app"),
+            runtime.snapshot().bootstrapDomains(listOf("net52.cc", "netmirror.app")))
+        assertFalse(ProviderRuntimeConfig.sessionMatches("net52.cc", null))
+        assertFalse(ProviderRuntimeConfig.sessionMatches("net52.cc", "net89.cc"))
+        assertTrue(ProviderRuntimeConfig.sessionMatches("net52.cc", "net52.cc"))
+    }
+
+    @Test fun publicMetadataRedirectRequiresSameRequestOnKnownHttpsMirror() {
+        val from = "https://net89.cc/search.php?s=Fixture".toHttpUrl()
+        val switched = "https://net95.cc/search.php?s=Fixture"
+        for (code in listOf(301, 302, 307, 308))
+            assertEquals(switched, ProviderRuntimeConfig.metadataRedirect(from, code, switched)?.toString())
+        for (rejected in listOf("https://evil.example/search.php?s=Fixture",
+            "https://net95.cc.evil.example/search.php?s=Fixture", "https://net95.cc/home",
+            "https://net95.cc/search.php?s=Different", "https://net95.cc/search.php?s=Fixture#fragment",
+            "http://net95.cc/search.php?s=Fixture", "https://net95.cc:444/search.php?s=Fixture",
+            "https://user:pass@net95.cc/search.php?s=Fixture", "https://127.0.0.1/search.php?s=Fixture"))
+            assertNull(rejected, ProviderRuntimeConfig.metadataRedirect(from, 301, rejected))
+        assertNull(ProviderRuntimeConfig.metadataRedirect(from, 403, switched))
+        assertTrue(ProviderRuntimeConfig.isProviderMirrorHost("net89.cc"))
+        assertTrue(ProviderRuntimeConfig.isProviderMirrorHost("net95.cc"))
+        assertTrue(ProviderRuntimeConfig.isProviderMirrorHost("mobidetects.com"))
+        assertFalse(ProviderRuntimeConfig.isProviderMirrorHost("net95.cc.evil.example"))
     }
 
     @Test fun originRequirementNeverReusesAnotherMirrorsCachedSession() {
-        assertTrue(ProviderRuntimeConfig.sessionMatches("net52.cc", null))
+        assertTrue(ProviderRuntimeConfig.sessionMatches("net89.cc", null))
         assertTrue(ProviderRuntimeConfig.sessionMatches("net53.cc", "net53.cc"))
-        assertFalse(ProviderRuntimeConfig.sessionMatches("net52.cc", "net53.cc"))
+        assertFalse(ProviderRuntimeConfig.sessionMatches("net89.cc", "net53.cc"))
         assertFalse(ProviderRuntimeConfig.sessionMatches("localhost", "localhost"))
         assertFalse(ProviderRuntimeConfig.sessionMatches("net53.cc/path", "net53.cc/path"))
     }

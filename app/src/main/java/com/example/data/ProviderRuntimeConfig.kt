@@ -10,6 +10,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.CookieJar
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -24,8 +25,8 @@ internal class ProviderRuntimeConfig(context: Context, client: OkHttpClient,
     data class Snapshot(val baseUrl: String = DEFAULT_BASE, val masterHash: String = DEFAULT_HASH,
         val masterMode: String = "ek") {
         fun bootstrapDomains(fallbacks: List<String>): List<String> {
-            val preferred = (validBase(baseUrl) ?: DEFAULT_BASE).toHttpUrlOrNull()!!.host
-            return (listOf(preferred) + fallbacks.filter { validBase("https://$it") != null }).distinct()
+            val preferred = (currentBase(baseUrl) ?: DEFAULT_BASE).toHttpUrlOrNull()!!.host
+            return (listOf(preferred) + fallbacks.filter { it != PREVIOUS_HOST && validBase("https://$it") != null }).distinct()
         }
     }
 
@@ -39,7 +40,7 @@ internal class ProviderRuntimeConfig(context: Context, client: OkHttpClient,
 
     fun snapshot(): Snapshot {
         val saved = prefs.all
-        return Snapshot(validBase(saved["remote_provider_base_url"] as? String) ?: DEFAULT_BASE,
+        return Snapshot(currentBase(saved["remote_provider_base_url"] as? String) ?: DEFAULT_BASE,
             (saved["remote_master_hash1"] as? String)?.takeIf { HASH.matches(it) } ?: DEFAULT_HASH,
             (saved["remote_master_mode"] as? String)?.takeIf { MODE.matches(it) } ?: "ek")
     }
@@ -79,17 +80,42 @@ internal class ProviderRuntimeConfig(context: Context, client: OkHttpClient,
     }
 
     companion object {
-        internal const val DEFAULT_BASE = "https://net52.cc"
+        internal const val DEFAULT_BASE = "https://net89.cc"
+        internal const val PREVIOUS_HOST = "net52.cc"
         internal const val DEFAULT_HASH = "235ca31540ab8d90fcef4a00de8a247c"
         internal const val URL = "https://npro-app.vercel.app/updates/streaming.json"
         private const val RETRY_MS = 30 * 60_000L
         private const val REFRESH_MS = 6 * 3_600_000L
+        internal val DEFAULT_HOST = DEFAULT_BASE.toHttpUrlOrNull()!!.host
+        internal val MIRROR_FALLBACKS = listOf(DEFAULT_HOST, PREVIOUS_HOST, "netmirror.gg", "netmirror.app", "mobidetect.art")
+        private val NUMBERED_MIRROR = Regex("net[0-9]+\\.cc")
+        private val LEGACY_MIRRORS = setOf("netmirror.gg", "netmirror.app", "mobidetect.art", "mobidetects.com")
+        private val REDIRECT_CODES = setOf(301, 302, 307, 308)
+
+        internal fun isProviderMirrorHost(host: String): Boolean =
+            NUMBERED_MIRROR.matches(host) || host in LEGACY_MIRRORS
+
+        internal fun metadataRedirect(from: HttpUrl, code: Int, location: String?): HttpUrl? {
+            if (code !in REDIRECT_CODES || location.isNullOrBlank() || '\\' in location ||
+                !isProviderMirrorHost(from.host)) return null
+            val next = from.resolve(location) ?: return null
+            return next.takeIf {
+                it.isHttps && it.port == 443 && it.username.isEmpty() && it.password.isEmpty() &&
+                    it.fragment == null && it.host != from.host && isProviderMirrorHost(it.host) &&
+                    it.encodedPath == from.encodedPath && it.encodedQuery == from.encodedQuery
+            }
+        }
+
         private val HASH = Regex("[a-fA-F0-9]{32}")
         private val MODE = Regex("[a-zA-Z0-9_-]{1,32}")
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
         internal fun sessionMatches(domain: String, requiredDomain: String?): Boolean =
-            requiredDomain == null || domain == requiredDomain && validBase("https://$requiredDomain") != null
+            if (requiredDomain == null) domain != PREVIOUS_HOST
+            else domain == requiredDomain && validBase("https://$requiredDomain") != null
+
+        private fun currentBase(value: String?): String? =
+            validBase(value)?.let { if (it == "https://$PREVIOUS_HOST") DEFAULT_BASE else it }
 
         internal fun validBase(value: String?): String? {
             val url = value?.toHttpUrlOrNull() ?: return null
@@ -102,7 +128,7 @@ internal class ProviderRuntimeConfig(context: Context, client: OkHttpClient,
 
         internal fun parse(json: JSONObject, previous: Snapshot = Snapshot()): Snapshot {
             val hint = json.optJSONObject("tokenHint")
-            return Snapshot(validBase(json.optString("providerBaseUrl")) ?: previous.baseUrl,
+            return Snapshot(currentBase(json.optString("providerBaseUrl")) ?: previous.baseUrl,
                 hint?.optString("hash1")?.takeIf { HASH.matches(it) } ?: previous.masterHash,
                 hint?.optString("masterMode")?.takeIf { MODE.matches(it) } ?: previous.masterMode)
         }

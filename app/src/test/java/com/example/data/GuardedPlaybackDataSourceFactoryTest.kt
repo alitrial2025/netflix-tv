@@ -26,6 +26,28 @@ class GuardedPlaybackDataSourceFactoryTest {
         sourceId = "Public HLS [NewTV] [HS]", newTvGate = gate
     )
 
+    @Test fun numberedMirrorsRespectTheProviderCooldownBeforeOpeningManifest() {
+        val cooldown = org.robolectric.util.ReflectionHelpers.getStaticField<PlaybackRequestCooldown>(
+            PlaybackServiceGate::class.java, "cooldown")
+        val prior = org.robolectric.util.ReflectionHelpers.getField<Long>(cooldown, "blockedUntilMs")
+        org.robolectric.util.ReflectionHelpers.setField(cooldown, "blockedUntilMs", android.os.SystemClock.elapsedRealtime() + 60_000L)
+        val opens = AtomicInteger()
+        val factory = GuardedPlaybackDataSourceFactory(
+            upstream = DataSource.Factory { FixtureSource("", opens, null, emptyMap()) }
+        )
+        try {
+            for (host in listOf("net89.cc", "net95.cc")) {
+                val source = factory.createDataSource()
+                val manifest = DataSpec(Uri.parse("https://$host/mobile/hls/fixture.m3u8"))
+                try { assertThrows(PlaybackRateLimitedException::class.java) { source.open(manifest) } }
+                finally { source.close() }
+            }
+            assertEquals(0, opens.get())
+        } finally {
+            org.robolectric.util.ReflectionHelpers.setField(cooldown, "blockedUntilMs", prior)
+        }
+    }
+
     @Test fun waitingManifestBlocksRepeatNetworkRequestsWithoutLimitingTheOtherProvider() {
         val gate = CookieFreePlaybackGate { 1_000L }
         val opens = AtomicInteger()

@@ -5,10 +5,10 @@ import { resolve, join } from 'node:path';
 export async function runAudit(profile, args = process.argv.slice(2)) {
   const option = key => { const i = args.indexOf(key); return i < 0 ? undefined : args[i + 1]; };
   if (args.includes('--help')) {
-    console.log(`audit-${profile}.mjs [--base-url https://net52.cc] [--session-file PRIVATE/session.json] [--private-dir PRIVATE] [--report report.json] [--decode-sample]\nNormal provider authorization only; no modified CDN signatures. Default: Mr. Robot S1E1 and Smallville S4E8.`);
+    console.log(`audit-${profile}.mjs [--base-url https://net89.cc] [--session-file PRIVATE/session.json] [--private-dir PRIVATE] [--report report.json] [--decode-sample]\nNormal provider authorization only; no modified CDN signatures. Default: Mr. Robot S1E1 and Smallville S4E8.`);
     return;
   }
-  const probe = new Probe({ appProfile: profile, baseUrl: option('--base-url') || 'https://net52.cc',
+  const probe = new Probe({ appProfile: profile, baseUrl: option('--base-url') || 'https://net89.cc',
     deadlineAt: Date.now() + 150000, triggerBaseUrl: option('--trigger-base-url'), sessionFile: option('--session-file'),
     privateDir: option('--private-dir'), requestTimeoutMs: 8000, handshakeTimeoutMs: 58000,
     segmentCount: 2, decodeSample: args.includes('--decode-sample') });

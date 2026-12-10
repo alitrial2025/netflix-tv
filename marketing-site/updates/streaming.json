@@ -1,8 +1,10 @@
 {
-  "version": "2.0.1",
-  "providerBaseUrl": "https://net52.cc",
+  "version": "2.0.2",
+  "providerBaseUrl": "https://net89.cc",
   "domains": [
+    "net89.cc",
     "net52.cc",
+    "netmirror.gg",
     "netmirror.app",
     "mobidetect.art"
   ],
@@ -16,6 +18,6 @@
   "quryParam": "ffr455",
   "vsiteSubdomain": "userver",
   "verifyEndpoint": "/mobile/verify2.php",
-  "updatedAt": "2026-10-01T09:50:00Z",
+  "updatedAt": "2026-12-10T08:30:00Z",
   "notes": "Optional provider-master request hints. CDN modes are per issued URL; hints never revoke valid routes."
 }

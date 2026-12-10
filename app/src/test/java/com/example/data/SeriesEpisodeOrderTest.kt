@@ -112,10 +112,10 @@ class SeriesEpisodeOrderTest {
         }
         val now = System.currentTimeMillis()
         val cache = ProviderEpisodeCatalog(context)
-        cache.saveEpisodes("https://net52.cc", "nf", "80238012", 1, mapOf(103 to "81399562"), now)
-        assertNull(cache.mappedEpisode("https://net52.cc", "nf", "80238012", 103, now))
-        cache.saveMappedEpisodes("https://net52.cc", "nf", "80238012", listOf(SeriesEpisodeOrder.Mapping(103, "81399562", 3, 104)), now)
-        assertEquals(SeriesEpisodeOrder.Mapping(103, "81399562", 3, 104), ProviderEpisodeCatalog(context).mappedEpisode("https://net52.cc", "nf", "80238012", 103, now))
+        cache.saveEpisodes("https://net89.cc", "nf", "80238012", 1, mapOf(103 to "81399562"), now)
+        assertNull(cache.mappedEpisode("https://net89.cc", "nf", "80238012", 103, now))
+        cache.saveMappedEpisodes("https://net89.cc", "nf", "80238012", listOf(SeriesEpisodeOrder.Mapping(103, "81399562", 3, 104)), now)
+        assertEquals(SeriesEpisodeOrder.Mapping(103, "81399562", 3, 104), ProviderEpisodeCatalog(context).mappedEpisode("https://net89.cc", "nf", "80238012", 103, now))
     }
     @Test fun exactEpisodeJoinPassesProviderCoordinatesToNewTvInsteadOfCanonicalNumbers() = runBlocking {
         val seen = mutableListOf<String>()

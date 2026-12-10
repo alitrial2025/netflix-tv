@@ -154,7 +154,7 @@ class PublicPlaybackResolverTest {
                 }
                 "/mobile/playlist.php" -> {
                     assertEquals("82171098", request.url.queryParameter("id"))
-                    """[{"sources":[{"file":"/mobile/hls/82171098.m3u8?in=unknown::ek&lang=eng"}],"tracks":[{"file":"/captions/en.vtt","kind":"subtitles","srclang":"en"}]}]"""
+                    """[{"sources":[{"file":"/mobile/hls/82171098.m3u8?in=issued&lang=eng"}],"tracks":[{"file":"/captions/en.vtt","kind":"subtitles","srclang":"en"}]}]"""
                 }
                 "/mobile/hls/82171098.m3u8" -> {
                     assertFalse(request.url.queryParameter("in")!!.startsWith("unknown"))
@@ -166,8 +166,8 @@ class PublicPlaybackResolverTest {
         })
         val result = resolver.resolve("Smallville", "2001", "tv", 1, 21)
         assertEquals("82171098", result.contentId)
-        assertTrue(result.url.startsWith("https://net52.cc/mobile/hls/82171098.m3u8"))
-        assertEquals("https://net52.cc/captions/en.vtt", result.captions.single().url)
+        assertTrue(result.url.startsWith("https://net89.cc/mobile/hls/82171098.m3u8"))
+        assertEquals("https://net89.cc/captions/en.vtt", result.captions.single().url)
         assertFalse(result.headers.containsKey("Cookie"))
         assertFalse(seen.any { it.url.encodedPath.contains("post.php") || it.url.encodedPath.contains("home") || it.url.encodedPath.contains("verify") })
         resolver.resolve("Smallville", "2001", "tv", 1, 21)
@@ -241,21 +241,10 @@ class PublicPlaybackResolverTest {
         }
     }
 
-    @Test fun publicMasterConstructionIsScopedToProviderHlsOnly() {
-        val signed = "https://s1.freecdn1.top/video.m3u8?in=issued::signature"
-        assertEquals(signed, ProviderMasterRequest.resolve(signed, "82171078"))
-        val cdnPlaceholder = "https://s1.freecdn1.top/mobile/hls/id.m3u8?in=unknown::ek"
-        assertEquals(cdnPlaceholder, ProviderMasterRequest.resolve(cdnPlaceholder, "id"))
-        val unrelated = "https://net52.cc/other/id.m3u8?in=unknown::ek"
-        assertEquals(unrelated, ProviderMasterRequest.resolve(unrelated, "id"))
-        val master = ProviderMasterRequest.resolve("https://net52.cc/mobile/pv/hls/id.m3u8?lang=eng", "opaque")
-        assertTrue(master.contains("lang=eng")); assertTrue(master.contains("in="))
-    }
-
     @Test fun oversizedMetadataIsRejectedByTheCancellableTransport() = runBlocking {
         val seen = mutableListOf<Request>()
         val http = client(seen) { "x".repeat(64) to 200 }
-        try { http.fetchText(Request.Builder().url("https://net52.cc/search.php").build(), 16); fail("Oversized response accepted") }
+        try { http.fetchText(Request.Builder().url("https://net89.cc/search.php").build(), 16); fail("Oversized response accepted") }
         catch (e: IOException) { assertEquals("Playback response is too large", e.message) }
     }
 
@@ -271,7 +260,7 @@ class PublicPlaybackResolverTest {
         val resolver = PublicPlaybackResolver(cookieFreeRoutes = false, client = client(seen) { request ->
             when (request.url.encodedPath) {
                 "/mobile/hs/post.php" -> """{"status":"y","title":"Lanterns","year":"2026","type":"t","episodes":[{"id":"1271684191","s":"S1","ep":"E1"}]}""" to 200
-                "/mobile/hs/playlist.php" -> """[{"sources":[{"file":"/mobile/hs/hls/1271684191.m3u8?in=unknown::ek"}]}]""" to 200
+                "/mobile/hs/playlist.php" -> """[{"sources":[{"file":"/mobile/hs/hls/1271684191.m3u8?in=issued"}]}]""" to 200
                 "/mobile/hs/hls/1271684191.m3u8" -> "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=500000\nhttps://s1.freecdn1.top/video/issued.m3u8?in=issued" to 200
                 "/video/issued.m3u8" -> "#EXTM3U\n#EXTINF:10,\nsegment.jpg\n#EXT-X-ENDLIST" to 200
                 else -> throw AssertionError("Unexpected endpoint ${request.url.encodedPath}")

@@ -26,7 +26,7 @@ class PlaybackMarkerRepositoryTest {
         End Credits
     """.trimIndent()
     private fun stream(type: String = "chapters", verified: Boolean = true) = NetMirrorStream(
-        "https://cdn.example/video.m3u8", mapOf("Referer" to "https://net52.cc/", "User-Agent" to "player"),
+        "https://cdn.example/video.m3u8", mapOf("Referer" to "https://net89.cc/", "User-Agent" to "player"),
         listOf(Caption("https://cdn.example/chapters.vtt?signature=issued", "Chapters", type, isVerified = verified)),
         "fixture", Long.MAX_VALUE, "Fixture")
     private fun client(seen: MutableList<Request>, body: (Request) -> String = { chapters }): OkHttpClient =
@@ -81,7 +81,7 @@ class PlaybackMarkerRepositoryTest {
         assertEquals(PlaybackMarkers(45_000, 90_000, 1_680_000), first.await())
         assertEquals(first.await(), second.await())
         assertEquals(1, seen.size)
-        assertEquals("https://net52.cc/", seen.single().header("Referer"))
+        assertEquals("https://net89.cc/", seen.single().header("Referer"))
         assertEquals("player", seen.single().header("User-Agent"))
         assertEquals("/chapters.vtt", seen.single().url.encodedPath)
         assertEquals("issued", seen.single().url.queryParameter("signature"))

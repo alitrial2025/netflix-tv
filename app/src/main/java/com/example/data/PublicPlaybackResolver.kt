@@ -25,7 +25,7 @@ internal data class PublicPlaybackResult(
 )
 
 /** Verified public title/season/episode identities -> cookie-free playback without warming. */
-internal class PublicPlaybackResolver(client: OkHttpClient, baseUrl: String = "https://net52.cc", private val catalog: PublicProviderCatalog? = null,
+internal class PublicPlaybackResolver(client: OkHttpClient, baseUrl: String = ProviderRuntimeConfig.DEFAULT_BASE, private val catalog: PublicProviderCatalog? = null,
     private val backgroundCatalogRefresh: Boolean = true,
     private val cookieFreeRoutes: Boolean = true,
     private val newTv: NewTvPlaybackResolver = NewTvPlaybackResolver(client),
@@ -95,7 +95,7 @@ internal class PublicPlaybackResolver(client: OkHttpClient, baseUrl: String = "h
     }
 
     private inner class Run(private val settings: ProviderRuntimeConfig.Snapshot, private val probeBudget: PlaybackProbeBudget) {
-        private val base = settings.baseUrl.toHttpUrl()
+        private var base = settings.baseUrl.toHttpUrl()
         private val requestCounter = java.util.concurrent.atomic.AtomicInteger()
         private val requests get() = requestCounter.get()
         private val attempted = mutableSetOf<Pair<String, String>>()
@@ -117,7 +117,7 @@ internal class PublicPlaybackResolver(client: OkHttpClient, baseUrl: String = "h
         private var cachedEpisodeRefreshed = false
         private var retryIdentity: Pair<String, String>? = null
         private fun key(tmdb: String, type: String, title: String, year: String) = "$base:$type:$tmdb:${normalize(title)}:$year"
-        private val mediaHeaders = mapOf("User-Agent" to USER_AGENT, "Origin" to base.toString().trimEnd('/'),
+        private val mediaHeaders get() = mapOf("User-Agent" to USER_AGENT, "Origin" to base.toString().trimEnd('/'),
             "Referer" to base.toString(), "X-Requested-With" to "app.netmirror.netmirrornew")
 
         private suspend fun text(url: HttpUrl, publicNetflix: Boolean = false, unsignedProbe: Boolean = false): HttpTextResponse {
@@ -163,8 +163,19 @@ internal class PublicPlaybackResolver(client: OkHttpClient, baseUrl: String = "h
         }
 
         private suspend fun json(path: String, vararg params: Pair<String, String>): Any {
-            val url = base.newBuilder().encodedPath(path).query(null).apply { params.forEach { addQueryParameter(it.first, it.second) } }.build()
-            val response = text(url); requireSuccess(response)
+            var url = base.newBuilder().encodedPath(path).query(null).apply { params.forEach { addQueryParameter(it.first, it.second) } }.build()
+            var response = text(url)
+            // Only metadata may move origins. Issued media stays on its validated URL.
+            val visited = mutableSetOf(url.host)
+            for (hop in 0 until 2) {
+                val next = ProviderRuntimeConfig.metadataRedirect(url, response.code, response.header("Location"))
+                    ?: break
+                if (!visited.add(next.host)) throw IOException("Provider mirror redirect loop")
+                base = next.newBuilder().encodedPath("/").query(null).build()
+                url = next
+                response = text(url)
+            }
+            requireSuccess(response)
             return try { JSONTokener(response.body).nextValue().also {
                 if (it !is JSONObject && it !is JSONArray) throw IOException("Invalid playback metadata")
             } } catch (e: org.json.JSONException) { throw IOException("Invalid playback metadata", e) }
@@ -793,12 +804,15 @@ internal class PublicPlaybackResolver(client: OkHttpClient, baseUrl: String = "h
                 }
             val item = (data as? JSONObject) ?: (data as? JSONArray)?.optJSONObject(0) ?: JSONObject()
             val sources = objects(item.optJSONArray("sources") ?: JSONArray())
-            val source = sources.firstOrNull { it.optString("label") == "Auto" } ?: sources.firstOrNull { it.optString("file").isNotBlank() }
-            val issued = source?.optString("file")?.takeIf(String::isNotBlank)?.let(base::resolve)
-            val route = if (issued == null) ProviderMasterRequest.direct(contentId, ott, base.toString(), settings)
-                else ProviderMasterRequest.resolve(issued.toString(), contentId, base.toString(), settings)
-            if (route.toHttpUrl().queryParameter("in")?.startsWith("unknown") == true) throw IOException("Issued HLS authorization unavailable")
-            var url = route.toHttpUrl(); var expiry = System.currentTimeMillis() + 3_600_000L
+            val issued = sources.sortedByDescending { it.optString("label") == "Auto" }.firstNotNullOfOrNull { source ->
+                try {
+                    PlaybackUrlPolicy.resolve(base, source.optString("file")).takeUnless {
+                        it.queryParameter("in")?.startsWith("unknown", ignoreCase = true) == true
+                    }
+                } catch (_: IOException) { null }
+            } ?: throw IOException("Issued HLS authorization unavailable")
+            val route = issued.toString()
+            var url = issued; var expiry = System.currentTimeMillis() + 3_600_000L
             val verifiedManifests = linkedMapOf<String, String>()
             repeat(4) {
                 val response = text(url)

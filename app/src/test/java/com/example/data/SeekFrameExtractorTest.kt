@@ -108,7 +108,7 @@ media.js
         var decodes = 0
         val realTarget = byteArrayOf(0x47, 1, 2, 3, 4)
         val http = client(seen) { request ->
-            assertEquals("https://net52.cc/", request.header("Referer"))
+            assertEquals("https://net89.cc/", request.header("Referer"))
             assertEquals("fixture-session", request.header("Cookie"))
             when (request.url.encodedPath) {
                 "/movie/master.m3u8" -> Fixture("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=100\nlow.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=200\nhigh.m3u8")
@@ -124,7 +124,7 @@ media.js
             assertEquals(0L, relativePosition)
             bitmap()
         }
-        val source = stream(headers = mapOf("Referer" to "https://net52.cc/", "Cookie" to "fixture-session"))
+        val source = stream(headers = mapOf("Referer" to "https://net89.cc/", "Cookie" to "fixture-session"))
         val cue = extractor.frame(source, 12_000)
         assertNotNull(cue)
         assertEquals(10_000L, cue!!.startMs)

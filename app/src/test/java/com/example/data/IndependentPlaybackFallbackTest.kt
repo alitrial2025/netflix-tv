@@ -60,30 +60,30 @@ class IndependentPlaybackFallbackTest {
         val result = resolver(context(), seen) { primary(it) }.resolve("Red Notice", "2021", "movie", 0, 0, "512195")
         assertEquals(PlaybackRoute.NEWTV, result.route)
         assertEquals("81161626", result.contentId)
-        assertFalse(seen.any { it.url.host in listOf("net52.cc", "www.netflix.com") })
+        assertFalse(seen.any { it.url.host in listOf("net89.cc", "www.netflix.com") })
     }
     @Test fun newTvCanServeColdMovieDuringLegacyProviderCooldown() = runBlocking {
         val seen = mutableListOf<Request>()
         PlaybackServiceGate.recordLimit(120_000L)
         val result = resolver(context(), seen) { primary(it) }.resolve("Red Notice", "2021", "movie", 0, 0, "512195")
         assertEquals(PlaybackRoute.NEWTV, result.route)
-        assertFalse(seen.any { it.url.host == "net52.cc" })
+        assertFalse(seen.any { it.url.host == "net89.cc" })
         assertTrue(PlaybackServiceGate.remainingMs() > 0L)
     }
     @Test fun restartedResolverUsesPreviouslyVerifiedExactEpisodeWithoutLiveMetadata() = runBlocking {
         val context = context(); val now = System.currentTimeMillis(); val seen = mutableListOf<Request>()
-        ProviderEpisodeCatalog(context).saveEpisodes("https://net52.cc", "nf", "70155584", 4, mapOf(8 to "82171151"), now)
+        ProviderEpisodeCatalog(context).saveEpisodes("https://net89.cc", "nf", "70155584", 4, mapOf(8 to "82171151"), now)
         val result = resolver(context, seen) { request ->
             if (request.url.encodedPath == "/newtv/player.php") assertEquals("82171151", request.url.queryParameter("id"))
             primary(request, "Smallville", "E8 • S4")
         }.resolve("Smallville", "2001", "tv", 4, 8, "4604")
         assertEquals("82171151", result.contentId)
         assertEquals(PlaybackRoute.NEWTV, result.route)
-        assertFalse(seen.any { it.url.host in listOf("net52.cc", "www.netflix.com") })
+        assertFalse(seen.any { it.url.host in listOf("net89.cc", "www.netflix.com") })
     }
 
     private fun rememberMovie(context: Context) {
-        PublicProviderCatalog(context).save("https://net52.cc/:movie:512195:rednotice:2021",
+        PublicProviderCatalog(context).save("https://net89.cc/:movie:512195:rednotice:2021",
             "81161626", "nf", System.currentTimeMillis(), listOf("Red Notice"))
     }
     @Test fun directHlsIsSecondWhenPrimaryFailsAndMetadataIsOffline() = runBlocking {
@@ -129,7 +129,7 @@ class IndependentPlaybackFallbackTest {
     }
     @Test fun missingRequestedEpisodeMustNotUseTheSeriesIdOrAnotherCachedEpisode() = runBlocking {
         val context = context(); val seen = mutableListOf<Request>()
-        ProviderEpisodeCatalog(context).saveEpisodes("https://net52.cc", "nf", "70155584", 4,
+        ProviderEpisodeCatalog(context).saveEpisodes("https://net89.cc", "nf", "70155584", 4,
             mapOf(7 to "82171150"), System.currentTimeMillis())
         try {
             resolver(context, seen) { "Metadata offline" to 503 }
@@ -158,14 +158,14 @@ class IndependentPlaybackFallbackTest {
                 primary(request, "Smallville", "E8 • S4")
             }
             "/primary.m3u8" -> media to 200
-            else -> throw AssertionError("Independent metadata must not call Netflix or net52: ${request.url.encodedPath}")
+            else -> throw AssertionError("Independent metadata must not call Netflix or net89: ${request.url.encodedPath}")
         } }
         assertEquals("82171151", resolver(context, seen, respond).resolve("Smallville", "2001", "tv", 4, 8, "4604").contentId)
         first = false
         assertEquals("82171151", resolver(context, seen, respond).resolve("Smallville", "2001", "tv", 4, 8, "4604").contentId)
         assertEquals(1, seen.count { it.url.encodedPath == "/newtv/post.php" })
         assertEquals(2, seen.count { it.url.encodedPath == "/newtv/episodes.php" })
-        assertFalse(seen.any { it.url.host == "net52.cc" || it.url.host == "www.netflix.com" })
+        assertFalse(seen.any { it.url.host == "net89.cc" || it.url.host == "www.netflix.com" })
     }
     @Test fun explicitlyLabelledIndependentPostEpisodeNeedsNoSeparateSeasonRequest() = runBlocking {
         val seen = mutableListOf<Request>()
@@ -175,7 +175,7 @@ class IndependentPlaybackFallbackTest {
         } }.resolve("Smallville", "2001", "tv", 4, 8, "4604")
         assertEquals(PlaybackRoute.NEWTV, result.route)
         assertEquals("82171151", result.contentId)
-        assertFalse(seen.any { it.url.encodedPath == "/newtv/episodes.php" || it.url.host == "net52.cc" })
+        assertFalse(seen.any { it.url.encodedPath == "/newtv/episodes.php" || it.url.host == "net89.cc" })
     }
     @Test fun independentSeriesCatalogRejectsWrongSeasonAmbiguousEpisodesAndUnlabelledDefault() = runBlocking {
         for (scenario in listOf("wrong-season", "ambiguous-episode", "ambiguous-season", "unlabelled-default", "wrong-title", "wrong-type")) {

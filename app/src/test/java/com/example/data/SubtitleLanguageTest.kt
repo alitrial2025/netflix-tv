@@ -18,7 +18,7 @@ import org.robolectric.annotation.Config
 @Config(manifest = Config.NONE, sdk = [28])
 class SubtitleLanguageTest {
     @Test fun missingLanguageIsNeverManufacturedAsEnglish() {
-        val unknown = PlaybackMetadataTracks.parse(JSONObject("""{"tracks":[{"file":"/1234.vtt","kind":"subtitles"}]}"""), "https://net52.cc".toHttpUrl()).single()
+        val unknown = PlaybackMetadataTracks.parse(JSONObject("""{"tracks":[{"file":"/1234.vtt","kind":"subtitles"}]}"""), "https://net89.cc".toHttpUrl()).single()
         assertEquals("und", unknown.languageCode)
         assertEquals("Unknown language", unknown.language)
         assertFalse(SubtitleLanguage.matches(unknown.language, unknown.languageCode, "English", unknown.url))

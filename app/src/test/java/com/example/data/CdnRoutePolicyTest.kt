@@ -27,7 +27,7 @@ class CdnRoutePolicyTest {
         assertEquals("on", resolved.queryParameter("hd"))
         assertEquals("eng", resolved.queryParameter("language"))
         assertTrue(CdnRoutePolicy.isCdnSource(route))
-        assertTrue(CdnRoutePolicy.isCdnSource("https://future-cdn.invalid/signed-playlist?signature=opaque", "net52.cc"))
+        assertTrue(CdnRoutePolicy.isCdnSource("https://future-cdn.invalid/signed-playlist?signature=opaque", "net89.cc"))
     }
     @Test fun oldTokenCannotBorrowTheNewerRoutingCacheTimestamp() {
         val route = "https://s23.nm-cdn9.top/files/episode/master.m3u8?in=${token("su").replace((now / 1000).toString(), ((now - StreamSessionPolicy.TTL_MS) / 1000).toString())}"

@@ -56,10 +56,10 @@ async function main() {
   const args = process.argv.slice(2);
   const value = (key, fallback) => { const i = args.indexOf(key); return i < 0 ? fallback : args[i + 1]; };
   if (args.includes('--help')) {
-    console.log('node tools/cdn-audit/season-catalog-audit.mjs --catalog PATH --report PATH [--session-file PATH] [--reuse-cache] [--show-id ID] [--ott nf] [--base-url https://net52.cc]');
+    console.log('node tools/cdn-audit/season-catalog-audit.mjs --catalog PATH --report PATH [--session-file PATH] [--reuse-cache] [--show-id ID] [--ott nf] [--base-url https://net89.cc]');
     return;
   }
-  const identity = { baseUrl: new URL(value('--base-url', 'https://net52.cc')).origin,
+  const identity = { baseUrl: new URL(value('--base-url', 'https://net89.cc')).origin,
     showId: value('--show-id', '70155584'), ott: value('--ott', 'nf') };
   validateIdentity(identity);
   if (identity.ott !== 'nf' && !args.includes('--show-id')) throw new Error('show_id_required');

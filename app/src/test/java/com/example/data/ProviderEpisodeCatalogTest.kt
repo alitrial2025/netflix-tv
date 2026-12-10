@@ -31,37 +31,37 @@ class ProviderEpisodeCatalogTest {
     @Test fun survivesRestartWithOpaqueIdsAndSeparatesProviderCatalogAndShow() {
         val context = context(); val now = 1_000_000L
         val first = ProviderEpisodeCatalog(context)
-        first.saveSeasons("https://net52.cc", "pv", "0SERIES123456789", mapOf(2 to "0SEASON2123456789"), now, "official-public")
-        first.saveEpisodes("https://net52.cc", "pv", "0SERIES123456789", 2, mapOf(7 to "0EPISODE7123456789"), now)
+        first.saveSeasons("https://net89.cc", "pv", "0SERIES123456789", mapOf(2 to "0SEASON2123456789"), now, "official-public")
+        first.saveEpisodes("https://net89.cc", "pv", "0SERIES123456789", 2, mapOf(7 to "0EPISODE7123456789"), now)
         val restarted = ProviderEpisodeCatalog(context)
-        assertEquals(mapOf(2 to "0SEASON2123456789"), restarted.seasons("https://net52.cc/", "pv", "0SERIES123456789", now))
-        assertEquals("0EPISODE7123456789", restarted.episode("https://net52.cc/", "pv", "0SERIES123456789", 2, 7, now))
+        assertEquals(mapOf(2 to "0SEASON2123456789"), restarted.seasons("https://net89.cc/", "pv", "0SERIES123456789", now))
+        assertEquals("0EPISODE7123456789", restarted.episode("https://net89.cc/", "pv", "0SERIES123456789", 2, 7, now))
         assertNull(restarted.episode("https://net53.cc", "pv", "0SERIES123456789", 2, 7, now))
-        assertNull(restarted.episode("https://net52.cc", "nf", "0SERIES123456789", 2, 7, now))
-        assertNull(restarted.episode("https://net52.cc", "pv", "0OTHER123456789", 2, 7, now))
-        assertNull(restarted.episode("https://net52.cc", "pv", "0SERIES123456789", 1, 7, now))
-        assertNull(restarted.episode("https://net52.cc", "pv", "0SERIES123456789", 2, 7, now + ProviderEpisodeCatalog.TTL_MS))
+        assertNull(restarted.episode("https://net89.cc", "nf", "0SERIES123456789", 2, 7, now))
+        assertNull(restarted.episode("https://net89.cc", "pv", "0OTHER123456789", 2, 7, now))
+        assertNull(restarted.episode("https://net89.cc", "pv", "0SERIES123456789", 1, 7, now))
+        assertNull(restarted.episode("https://net89.cc", "pv", "0SERIES123456789", 2, 7, now + ProviderEpisodeCatalog.TTL_MS))
         val disk = File(context.filesDir, "verified_provider_episodes_v1.json").readText()
         assertFalse(disk.contains("Cookie")); assertFalse(disk.contains("m3u8")); assertFalse(disk.contains("Authorization"))
     }
 
     @Test fun conflictingEpisodeMappingIsRemovedAndEvictionPreservesSiblingEpisodesAndSeasons() {
         val cache = ProviderEpisodeCatalog(context()); val now = 1_000_000L
-        cache.saveSeasons("https://net52.cc", "nf", "70155584", mapOf(3 to "60000123"), now, "provider-authorized")
-        cache.saveEpisodes("https://net52.cc", "nf", "70155584", 3, mapOf(1 to "82171122", 2 to "82171123"), now)
-        cache.saveEpisodes("https://net52.cc", "nf", "70155584", 3, mapOf(1 to "82179999"), now)
-        assertNull(cache.episode("https://net52.cc", "nf", "70155584", 3, 1, now))
-        assertEquals("82171123", cache.episode("https://net52.cc", "nf", "70155584", 3, 2, now))
-        cache.evictEpisode("https://net52.cc", "nf", "70155584", 3, 2, now)
-        assertEquals(mapOf(3 to "60000123"), cache.seasons("https://net52.cc", "nf", "70155584", now))
-        cache.saveEpisodes("https://net52.cc", "nf", "70155584", 3, mapOf(1 to "82171122"), now)
-        cache.saveSeasons("https://net52.cc", "nf", "70155584", mapOf(3 to "60000456"), now, "provider-authorized")
-        assertNull(cache.episode("https://net52.cc", "nf", "70155584", 3, 1, now))
+        cache.saveSeasons("https://net89.cc", "nf", "70155584", mapOf(3 to "60000123"), now, "provider-authorized")
+        cache.saveEpisodes("https://net89.cc", "nf", "70155584", 3, mapOf(1 to "82171122", 2 to "82171123"), now)
+        cache.saveEpisodes("https://net89.cc", "nf", "70155584", 3, mapOf(1 to "82179999"), now)
+        assertNull(cache.episode("https://net89.cc", "nf", "70155584", 3, 1, now))
+        assertEquals("82171123", cache.episode("https://net89.cc", "nf", "70155584", 3, 2, now))
+        cache.evictEpisode("https://net89.cc", "nf", "70155584", 3, 2, now)
+        assertEquals(mapOf(3 to "60000123"), cache.seasons("https://net89.cc", "nf", "70155584", now))
+        cache.saveEpisodes("https://net89.cc", "nf", "70155584", 3, mapOf(1 to "82171122"), now)
+        cache.saveSeasons("https://net89.cc", "nf", "70155584", mapOf(3 to "60000456"), now, "provider-authorized")
+        assertNull(cache.episode("https://net89.cc", "nf", "70155584", 3, 1, now))
     }
 
     @Test fun verifiedSeasonExportWorksWithoutPublicSelectorOrWarmupThenSurvivesRestart() = runBlocking {
         val context = context(); val requests = mutableListOf<Request>()
-        ProviderEpisodeCatalog(context).saveSeasons("https://net52.cc", "nf", "70155584", mapOf(3 to "60000123"), System.currentTimeMillis(), "provider-public")
+        ProviderEpisodeCatalog(context).saveSeasons("https://net89.cc", "nf", "70155584", mapOf(3 to "60000123"), System.currentTimeMillis(), "provider-public")
         val client = client(requests) { request ->
             when (request.url.encodedPath) {
                 "/search.php" -> """{"searchResult":[{"id":"70155584","t":"Smallville","type":"t"}]}"""
@@ -86,8 +86,8 @@ class ProviderEpisodeCatalogTest {
     @Test fun failedCachedEpisodeIsRediscoveredOnceWhileSeasonAndOtherEpisodesRemain() = runBlocking {
         val context = context(); val requests = mutableListOf<Request>(); val now = System.currentTimeMillis()
         val cache = ProviderEpisodeCatalog(context)
-        cache.saveSeasons("https://net52.cc", "nf", "70155584", mapOf(3 to "60000123"), now, "provider-authorized")
-        cache.saveEpisodes("https://net52.cc", "nf", "70155584", 3, mapOf(1 to "82171120", 2 to "82171123"), now)
+        cache.saveSeasons("https://net89.cc", "nf", "70155584", mapOf(3 to "60000123"), now, "provider-authorized")
+        cache.saveEpisodes("https://net89.cc", "nf", "70155584", 3, mapOf(1 to "82171120", 2 to "82171123"), now)
         val resolver = PublicPlaybackResolver(cookieFreeRoutes = false, client = client(requests) { request ->
             when (request.url.encodedPath) {
                 "/search.php" -> """{"searchResult":[{"id":"70155584","t":"Smallville","type":"t"}]}"""
@@ -102,8 +102,8 @@ class ProviderEpisodeCatalogTest {
         assertEquals("82171122", resolver.resolve("Smallville", "2001", "tv", 3, 1).contentId)
         assertEquals(1, requests.count { it.url.encodedPath == "/mobile/episodes.php" })
         val saved = ProviderEpisodeCatalog(context)
-        assertEquals("82171123", saved.episode("https://net52.cc", "nf", "70155584", 3, 2, System.currentTimeMillis()))
-        assertEquals(mapOf(3 to "60000123"), saved.seasons("https://net52.cc", "nf", "70155584", System.currentTimeMillis()))
+        assertEquals("82171123", saved.episode("https://net89.cc", "nf", "70155584", 3, 2, System.currentTimeMillis()))
+        assertEquals(mapOf(3 to "60000123"), saved.seasons("https://net89.cc", "nf", "70155584", System.currentTimeMillis()))
     }
 
     @Test fun identityMismatchAndAmbiguousSeasonLabelsNeverReachPlayback() = runBlocking {
@@ -120,10 +120,10 @@ class ProviderEpisodeCatalogTest {
         val catalog = PublicProviderCatalog(context())
         assertTrue(("1271341039" to "hs") in catalog.candidates("tv", "114471"))
         assertFalse(("1271341039" to "hs") in catalog.candidates("movie", "114471"))
-        assertEquals("70037632", catalog.seasonCandidates("https://net52.cc/", "nf", "70155584", listOf("Smallville"))[4])
+        assertEquals("70037632", catalog.seasonCandidates("https://net89.cc/", "nf", "70155584", listOf("Smallville"))[4])
         assertTrue(catalog.seasonCandidates("https://net53.cc", "nf", "70155584", listOf("Smallville")).isEmpty())
-        assertTrue(catalog.seasonCandidates("https://net52.cc", "pv", "70155584", listOf("Smallville")).isEmpty())
-        assertTrue(catalog.seasonCandidates("https://net52.cc", "nf", "70155584", listOf("Other Show")).isEmpty())
+        assertTrue(catalog.seasonCandidates("https://net89.cc", "pv", "70155584", listOf("Smallville")).isEmpty())
+        assertTrue(catalog.seasonCandidates("https://net89.cc", "nf", "70155584", listOf("Other Show")).isEmpty())
     }
 
     private fun client(requests: MutableList<Request>, body: (Request) -> String) = OkHttpClient.Builder().addInterceptor { chain ->

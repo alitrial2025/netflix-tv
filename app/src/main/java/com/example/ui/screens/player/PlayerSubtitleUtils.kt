@@ -203,13 +203,13 @@ object SubtitleCueParser {
             }
         } catch (_: Exception) {}
 
-        // Attempt 2: NetMirror / net52 spoofed request
+        // Attempt 2: NetMirror / net89 spoofed request
         try {
             val req2 = Request.Builder()
                 .url(url)
                 .header("User-Agent", "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36")
-                .header("Referer", "https://net52.cc/")
-                .header("Origin", "https://net52.cc")
+                .header("Referer", "https://net89.cc/")
+                .header("Origin", "https://net89.cc")
                 .header("X-Requested-With", "app.netmirror.netmirrornew")
                 .build()
             client.newCall(req2).execute().use { res ->
