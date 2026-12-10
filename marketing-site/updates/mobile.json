@@ -4,19 +4,19 @@
   "packageName": "com.netflixpro.apk",
   "available": true,
   "buildType": "release",
-  "versionCode": 44,
-  "versionName": "1.43",
+  "versionCode": 46,
+  "versionName": "1.45",
   "minSdk": 24,
   "targetSdk": 35,
-  "sizeBytes": 14424301,
-  "sha256": "a9f2a2f1bc5b3ffeb7a39478846d1b8e20cb5cb86537f0afe9480e093ac02868",
+  "sizeBytes": 14407910,
+  "sha256": "4bb2b3959f47ed2406bb47eca3bf8eb0fbcbd238078e2c5d3e9ce31832743e89",
   "signingCertificateSha256": [
     "3cea049428d723e0fd69d7c9c00cdb35f08b3661468c1d4679a8ebefae034255"
   ],
-  "apkUrl": "/downloads/mobile/44-a9f2a2f1bc5b3ffe.apk",
-  "releaseNotes": "Adds the Net52 playback fallback and includes the latest season and episode playback fixes.",
+  "apkUrl": "/downloads/mobile/46-4bb2b3959f47ed24.apk",
+  "releaseNotes": "Signed mobile maintenance release.",
   "supportsUpdateGate": true,
   "mandatory": true,
   "requiresFreshInstallFromDebug": false,
-  "publishedAt": "2026-10-25T11:39:33.424Z"
+  "publishedAt": "2026-12-10T15:01:24.846Z"
 }
