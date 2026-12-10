@@ -36,7 +36,14 @@ jobs:
         run: node --test tools/public-playback/hotstar-identity.test.mjs tools/public-playback/partner-catalog.test.mjs tools/public-playback/provider-feed.test.mjs tools/public-playback/public-catalog-flow.test.mjs tools/public-playback/netflix-catalog.test.mjs tools/public-playback/netflix-public-metadata.test.mjs tools/public-playback/series-episode-order.test.mjs
       - name: Build debug APK
         run: ./gradlew --no-daemon --max-workers=2 :app:assembleDebug
+      - name: Cache Robolectric Android runtime jars
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: robolectric-android-all-20261210-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
       - name: Run unit tests
+        env:
+          JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2
         run: ./gradlew --no-daemon --max-workers=2 :app:testDebugUnitTest
       - name: Report failing unit tests
         if: ${{ failure() }}
