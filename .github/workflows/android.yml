@@ -37,6 +37,8 @@ jobs:
       - name: Build debug APK
         run: ./gradlew --no-daemon --max-workers=2 :app:assembleDebug
       - name: Run unit tests
+        env:
+          JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2
         run: ./gradlew --no-daemon --max-workers=2 :app:testDebugUnitTest
       - name: Report failing unit tests
         if: ${{ failure() }}
