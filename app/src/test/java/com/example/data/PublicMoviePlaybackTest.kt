@@ -171,33 +171,47 @@ class PublicMoviePlaybackTest {
         }
     }
 
-    @Test fun absentPlaylistUsesGuideMasterAndPreservesReturnedAdaptiveMaster() = runBlocking {
+    @Test fun missingPlaylistDoesNotRequestAnUnissuedMaster() = runBlocking {
         val seen = mutableListOf<Request>()
         val resolver = PublicPlaybackResolver(cookieFreeRoutes = false, client = client(seen) { request ->
             when (request.url.encodedPath) {
                 "/search.php" -> """{"searchResult":[{"id":"$netflixId","t":"$title","type":"m","y":"2024"}]}""" to 200
                 "/mobile/playlist.php" -> "not found" to 404
-                "/mobile/hls/$netflixId.m3u8" -> {
-                    val parts = request.url.queryParameter("in")!!.split("::")
-                    assertEquals(5, parts.size)
-                    assertEquals("235ca31540ab8d90fcef4a00de8a247c", parts[0])
-                    val expected = java.security.MessageDigest.getInstance("MD5")
-                        .digest((parts[2] + netflixId).toByteArray()).joinToString("") { "%02x".format(it) }
-                    assertEquals(expected, parts[1]); assertEquals("ek", parts[3]); assertEquals("m", parts[4])
-                    assertEquals("off", request.url.queryParameter("hd"))
-                    assertEquals("eng", request.url.queryParameter("lang"))
-                    assertEquals("yes", request.url.queryParameter("hp"))
-                    "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=500000\nhttps://cdn.example/fixture.m3u8?in=issued::su::myes" to 200
+                "/mobile/search.php", "/mobile/pv/search.php" -> """{"status":"n"}""" to 200
+                else -> throw AssertionError("Unexpected request without an issued playlist: ${request.url}")
+            }
+        }, backgroundCatalogRefresh = false)
+        try {
+            resolver.resolve(title, "2024", "movie", 0, 0)
+            fail("Missing playlist was accepted")
+        } catch (_: IOException) {
+            assertTrue(seen.any { it.url.encodedPath == "/mobile/playlist.php" })
+            assertFalse(seen.any { it.url.encodedPath.endsWith(".m3u8") })
+        }
+        Unit
+    }
+
+    @Test fun providerIssuedAdaptiveMasterAndVariantKeepTheirOriginalUrls() = runBlocking {
+        val seen = mutableListOf<Request>()
+        val master = "https://cdn.example/provider-master.m3u8?in=issued-master"
+        val variant = "https://cdn.example/fixture.m3u8?in=issued-variant"
+        val resolver = PublicPlaybackResolver(cookieFreeRoutes = false, client = client(seen) { request ->
+            when (request.url.encodedPath) {
+                "/search.php" -> """{"searchResult":[{"id":"$netflixId","t":"$title","type":"m","y":"2024"}]}""" to 200
+                "/mobile/playlist.php" -> """{"sources":[{"file":"$master"}]}""" to 200
+                "/provider-master.m3u8" -> {
+                    assertEquals(master, request.url.toString())
+                    "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=500000\n$variant" to 200
                 }
                 "/fixture.m3u8" -> {
-                    assertEquals("issued::su::myes", request.url.queryParameter("in"))
-                    "#EXTM3U\n#EXTINF:10,\nsegment.ts" to 200
+                    assertEquals(variant, request.url.toString())
+                    "#EXTM3U\n#EXTINF:10,\nsegment.ts\n#EXT-X-ENDLIST" to 200
                 }
-                else -> throw AssertionError("Unexpected endpoint")
+                else -> throw AssertionError("Unexpected request: ${request.url}")
             }
         }, backgroundCatalogRefresh = false)
         val result = resolver.resolve(title, "2024", "movie", 0, 0)
-        assertEquals("/mobile/hls/$netflixId.m3u8", result.url.toHttpUrl().encodedPath)
-        assertFalse(seen.any { it.url.encodedPath.contains("post.php") || it.url.encodedPath.contains("verify") })
+        assertEquals(master, result.url)
     }
+
 }
