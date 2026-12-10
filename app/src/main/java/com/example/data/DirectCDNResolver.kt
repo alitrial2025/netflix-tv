@@ -808,7 +808,7 @@ class DirectCDNResolver(private val context: Context, clientOverride: OkHttpClie
                     ?: Regex("""\?([a-zA-Z0-9_]{3,10})=\s*\+\s*encodeURIComponent""").find(homeBody)
                 // Fall back to last-known param instead of stale hardcoded "hee5"
                 val quryDefault = getPrefs().getString(LAST_QURY_KEY, null)
-                    ?: getPrefs().getString("remote_qury_param", "hee5") ?: "hee5"
+                    ?: getPrefs().getString("remote_qury_param", "ffr455") ?: "ffr455"
                 val quryParam = quryMatch?.groupValues?.get(1) ?: quryDefault
 
                 val vsiteMatch = Regex("""var\s+Vsite2?\s*=\s*["']([^"']+)["']""").find(homeBody)

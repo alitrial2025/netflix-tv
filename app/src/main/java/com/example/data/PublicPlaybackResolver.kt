@@ -804,13 +804,18 @@ internal class PublicPlaybackResolver(client: OkHttpClient, baseUrl: String = Pr
                 }
             val item = (data as? JSONObject) ?: (data as? JSONArray)?.optJSONObject(0) ?: JSONObject()
             val sources = objects(item.optJSONArray("sources") ?: JSONArray())
-            val issued = sources.sortedByDescending { it.optString("label") == "Auto" }.firstNotNullOfOrNull { source ->
-                try {
-                    PlaybackUrlPolicy.resolve(base, source.optString("file")).takeUnless {
-                        it.queryParameter("in")?.startsWith("unknown", ignoreCase = true) == true
-                    }
-                } catch (_: IOException) { null }
+            val candidates = sources.sortedByDescending { it.optString("label") == "Auto" }.mapNotNull { source ->
+                try { PlaybackUrlPolicy.resolve(base, source.optString("file")) }
+                catch (_: IOException) { null }
+            }
+            val issued = candidates.firstOrNull {
+                it.queryParameter("in")?.startsWith("unknown", ignoreCase = true) != true
+            } ?: candidates.firstOrNull()?.let { placeholder ->
+                ProviderMasterRequest.resolve(placeholder.toString(), contentId, base.toString(), settings).toHttpUrl()
             } ?: throw IOException("Issued HLS authorization unavailable")
+            if (issued.queryParameter("in")?.startsWith("unknown", ignoreCase = true) == true) {
+                throw IOException("Issued HLS authorization unavailable")
+            }
             val route = issued.toString()
             var url = issued; var expiry = System.currentTimeMillis() + 3_600_000L
             val verifiedManifests = linkedMapOf<String, String>()

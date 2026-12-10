@@ -214,4 +214,57 @@ class PublicMoviePlaybackTest {
         assertEquals(master, result.url)
     }
 
+    @Test fun unknownSameOriginPlaceholderResolvesViaProviderMasterRequest() = runBlocking {
+        val seen = mutableListOf<Request>()
+        val variant = "https://s20.freecdn1.top/files/$netflixId/720p/720p.m3u8?in=issued-cdn"
+        val resolver = PublicPlaybackResolver(cookieFreeRoutes = false, client = client(seen) { request ->
+            when (request.url.encodedPath) {
+                "/search.php" -> """{"searchResult":[{"id":"$netflixId","t":"$title","type":"m","y":"2024"}]}""" to 200
+                "/mobile/playlist.php" -> """[{"sources":[{"file":"/mobile/hls/$netflixId.m3u8?in=unknown::ek&hd=off&lang=eng&hp=yes","label":"Auto"}]}]""" to 200
+                "/mobile/hls/$netflixId.m3u8" -> {
+                    val parts = request.url.queryParameter("in")!!.split("::")
+                    assertEquals(5, parts.size)
+                    assertEquals(ProviderRuntimeConfig.DEFAULT_HASH, parts[0])
+                    val expectedMd5 = java.security.MessageDigest.getInstance("MD5")
+                        .digest((parts[2] + netflixId).toByteArray()).joinToString("") { "%02x".format(it) }
+                    assertEquals(expectedMd5, parts[1])
+                    assertEquals("ek", parts[3])
+                    assertEquals("m", parts[4])
+                    assertEquals("off", request.url.queryParameter("hd"))
+                    assertEquals("eng", request.url.queryParameter("lang"))
+                    assertEquals("yes", request.url.queryParameter("hp"))
+                    "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=600000\n$variant" to 200
+                }
+                "/files/$netflixId/720p/720p.m3u8" -> {
+                    assertEquals(variant, request.url.toString())
+                    "#EXTM3U\n#EXTINF:10,\nsegment.jpg\n#EXT-X-ENDLIST" to 200
+                }
+                else -> throw AssertionError("Unexpected request: ${request.url}")
+            }
+        }, backgroundCatalogRefresh = false)
+        val result = resolver.resolve(title, "2024", "movie", 0, 0)
+        assertEquals(netflixId, result.contentId)
+        assertTrue(result.url.startsWith("https://net89.cc/mobile/hls/$netflixId.m3u8"))
+        assertFalse(result.url.toHttpUrl().queryParameter("in")!!.startsWith("unknown"))
+    }
+
+    @Test fun unknownOffOriginSourceRemainsRejected() = runBlocking {
+        val seen = mutableListOf<Request>()
+        val resolver = PublicPlaybackResolver(cookieFreeRoutes = false, client = client(seen) { request ->
+            when (request.url.encodedPath) {
+                "/search.php" -> """{"searchResult":[{"id":"$netflixId","t":"$title","type":"m","y":"2024"}]}""" to 200
+                "/mobile/playlist.php" -> """[{"sources":[{"file":"https://cdn.example/master.m3u8?in=unknown::ek"}]}]""" to 200
+                "/mobile/search.php", "/mobile/pv/search.php" -> """{"status":"n"}""" to 200
+                else -> throw AssertionError("Unexpected request: ${request.url}")
+            }
+        }, backgroundCatalogRefresh = false)
+        try {
+            resolver.resolve(title, "2024", "movie", 0, 0)
+            fail("Off-origin unknown source accepted")
+        } catch (_: IOException) {
+            assertFalse(seen.any { it.url.host == "cdn.example" })
+        }
+        Unit
+    }
+
 }

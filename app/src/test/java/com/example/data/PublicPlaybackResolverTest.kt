@@ -1,6 +1,7 @@
 package com.example.data
 
 import kotlinx.coroutines.runBlocking
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
@@ -239,6 +240,18 @@ class PublicPlaybackResolverTest {
         for (bad in listOf(html.replace("Smallville", "Other Show"), html.replace("Season 4", "Season 1"), html.replace("seasonSelect", "recommendations"))) {
             try { PublicPlaybackResolver.parseNetflixSeasons(bad, "Smallville"); fail("Untrusted seasons accepted") } catch (_: IOException) { }
         }
+    }
+
+    @Test fun publicMasterConstructionIsScopedToProviderHlsOnly() {
+        val signed = "https://s1.freecdn1.top/video.m3u8?in=issued::signature"
+        assertEquals(signed, ProviderMasterRequest.resolve(signed, "82171078"))
+        val cdnPlaceholder = "https://s1.freecdn1.top/mobile/hls/id.m3u8?in=unknown::ek"
+        assertEquals(cdnPlaceholder, ProviderMasterRequest.resolve(cdnPlaceholder, "id"))
+        val unrelated = "https://net89.cc/other/id.m3u8?in=unknown::ek"
+        assertEquals(unrelated, ProviderMasterRequest.resolve(unrelated, "id"))
+        val master = ProviderMasterRequest.resolve("https://net89.cc/mobile/pv/hls/id.m3u8?in=unknown::ek&lang=eng", "opaque")
+        assertTrue(master.contains("lang=eng"))
+        assertFalse(master.toHttpUrl().queryParameter("in")!!.startsWith("unknown"))
     }
 
     @Test fun oversizedMetadataIsRejectedByTheCancellableTransport() = runBlocking {
