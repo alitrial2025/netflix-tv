@@ -2266,7 +2266,7 @@ class DirectCDNResolver(private val context: Context, clientOverride: OkHttpClie
     // ---- Public API ----
 
     suspend fun resolveStream(movie: Movie, season: Int = 0, episode: Int = 0, purpose: StreamPurpose = StreamPurpose.PLAYBACK): NetMirrorStream =
-        withContext(if (purpose == StreamPurpose.PLAYBACK) kotlin.coroutines.EmptyCoroutineContext else PreviewResolutionContext()) {
+        withContext(Dispatchers.IO + if (purpose == StreamPurpose.PLAYBACK) kotlin.coroutines.EmptyCoroutineContext else PreviewResolutionContext()) {
             resolveStreamForPurpose(movie, season, episode, purpose)
         }
 
