@@ -4,19 +4,19 @@
   "packageName": "com.netflixprotv.apk",
   "available": true,
   "buildType": "release",
-  "versionCode": 29092060,
-  "versionName": "10.12.2026.3",
+  "versionCode": 29092061,
+  "versionName": "19.12.2026.1",
   "minSdk": 24,
   "targetSdk": 35,
-  "sizeBytes": 7991869,
-  "sha256": "abae894d18d8f7d5124ee87f2e760c3fae3c0135d8ce004e8c0d4bc0f6e14736",
+  "sizeBytes": 8022797,
+  "sha256": "cfaf42372aeac8f1e39de54556f21bd746f0b28ba7cbdd47fea31efb9254b474",
   "signingCertificateSha256": [
     "3cea049428d723e0fd69d7c9c00cdb35f08b3661468c1d4679a8ebefae034255"
   ],
-  "apkUrl": "/downloads/tv/29092060-abae894d18d8f7d5.apk",
-  "releaseNotes": "TV playback compatibility improvements: updated player engine and HTTP transport, with background stream resolution.",
+  "apkUrl": "/downloads/tv/29092061-cfaf42372aeac8f1.apk",
+  "releaseNotes": "A redesigned TV experience with continuous four-way Explore, smoother card transitions, and new layouts for Home, Browse, Search, profiles, setup and playback.",
   "supportsUpdateGate": true,
   "mandatory": true,
   "requiresFreshInstallFromDebug": false,
-  "publishedAt": "2026-12-10T19:07:24.472Z"
+  "publishedAt": "2026-12-19T06:07:22.392Z"
 }
