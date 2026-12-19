@@ -784,6 +784,11 @@ fun PlayerScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    val playbackFrames = remember(initialTargetMediaId) { PlaybackSeekFrames() }
+    var videoTexture by remember { mutableStateOf<android.view.TextureView?>(null) }
+    CapturePlaybackFrames(playbackFrames, exoPlayer, videoTexture, initialTargetMediaId,
+        playbackActive && ownsPlayback && hasVideoFrame && !isLoading && !isBuffering && playbackError == null)
+
     var scrubMs by remember(movie.id, currentSeason, currentEpisode, activeStream?.url) {
         mutableStateOf<Long?>(null)
     }
@@ -966,10 +971,12 @@ fun PlayerScreen(
                 }
             },
             update = { playerView ->
+                videoTexture = playerView.videoSurfaceView as? android.view.TextureView
                 if (ownsPlayback) viewModel.attachSharedPlaybackView(playbackOwner, playerView)
                 else if (sharedPlaybackOwner == null) viewModel.detachSharedPlaybackView(playerView)
             },
             onRelease = { playerView ->
+                if (videoTexture === playerView.videoSurfaceView) videoTexture = null
                 viewModel.detachSharedPlaybackView(playerView)
             },
             modifier = Modifier.fillMaxSize()
@@ -1014,7 +1021,7 @@ fun PlayerScreen(
                 next = verifiedNextTarget?.takeIf { isTvShow }?.let { "S${it.first} E${it.second}" },
                 trailer = isTrailerPlayback, playing = isPlaying, guest = partyGuest,
                 audio = tracks.firstOrNull { it.isSelected }?.label ?: "Default", captions = captions,
-                activeStream = activeStream, cues = thumbnailCues, playFocus = playButtonRequester,
+                playbackFrames = playbackFrames, activeStream = activeStream, cues = thumbnailCues, playFocus = playButtonRequester,
                 seekFocus = progressRequester, cursor = scrubMs,
                 onCursor = { scrubMs = it },
                 onPlay = { if (!latestPartyGuest) isPlaying = !isPlaying },

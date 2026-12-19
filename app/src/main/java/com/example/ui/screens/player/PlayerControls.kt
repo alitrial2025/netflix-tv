@@ -1,3 +1,5 @@
+@file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+
 package com.example.ui.screens.player
 
 import android.view.KeyEvent
@@ -30,6 +32,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.hls.HlsManifest
+import androidx.media3.exoplayer.hls.playlist.HlsMediaPlaylist
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Icon
@@ -42,9 +46,12 @@ import com.example.model.Movie
 import com.example.ui.NetflixViewModel
 import com.example.ui.reel.*
 import com.example.ui.screens.SpriteThumbnail
+import com.example.ui.screens.rememberSpriteSheet
 import com.example.ui.screens.ThumbnailCue
 import com.example.ui.util.TvKeyPacer
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlin.math.*
 
 internal fun seekTarget(position: Long, steps: Int, duration: Long): Long =
@@ -109,7 +116,8 @@ internal fun ReelPlayerControls(
     audio: String, captions: String, activeStream: NetMirrorStream?, cues: List<ThumbnailCue>,
     playFocus: FocusRequester, seekFocus: FocusRequester, cursor: Long?, onCursor: (Long?) -> Unit,
     onPlay: () -> Unit, onCommit: (Long) -> Unit, onNext: () -> Unit,
-    onLanguages: (Boolean) -> Unit, onBack: () -> Unit, onParty: (() -> Unit)?, onInfo: () -> Unit
+    onLanguages: (Boolean) -> Unit, onBack: () -> Unit, onParty: (() -> Unit)?, onInfo: () -> Unit,
+    playbackFrames: PlaybackSeekFrames? = null
 ) {
     val tint = when (movie.id) {
         "335984" -> Color(0xFF60F4FF)
@@ -176,7 +184,7 @@ internal fun ReelPlayerControls(
             if (episode.isNotEmpty()) Label(episode, 14, Modifier.offset(46.dp, 327.dp).width(360.dp))
             if (trailer) Label("TRAILER", 12, Modifier.offset(46.dp, 224.dp), tint)
         }
-        Timeline(exo, cursor, now, tint, cues, activeStream)
+        Timeline(exo, cursor, now, tint, cues, activeStream, playbackFrames)
         val seekButton = Modifier.focusRequester(seekFocus).focusProperties {
             down = playFocus
             up = info
@@ -429,7 +437,7 @@ fun PlayerPauseInfoCard(
 
 @Composable
 private fun Timeline(exo: ExoPlayer, cursor: Long?, now: Long, tint: Color,
-                     cues: List<ThumbnailCue>, stream: NetMirrorStream?) {
+                     cues: List<ThumbnailCue>, stream: NetMirrorStream?, playbackFrames: PlaybackSeekFrames?) {
     var position by remember(exo) { mutableLongStateOf(exo.currentPosition.coerceAtLeast(0)) }
     var duration by remember(exo) { mutableLongStateOf(exo.duration.coerceAtLeast(0)) }
     LaunchedEffect(exo) {
@@ -508,49 +516,83 @@ private fun Timeline(exo: ExoPlayer, cursor: Long?, now: Long, tint: Color,
         SideEffect { if (cursor != null) lastTarget.longValue = cursor }
         val time = cursor ?: lastTarget.longValue
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            ThumbnailSeekingBand(time, ((duration + 999) / 1000).toInt(), cues, stream)
+            val playlist = remember(exo, stream) {
+                (exo.currentManifest as? HlsManifest)?.mediaPlaylist
+            }
+            ThumbnailSeekingBand(time, ((duration + 999) / 1000).toInt(), cues, stream, playbackFrames, playlist)
             Label(watchTime(time), 18, color = tint)
         }
     }
 }
 @Composable
-fun ThumbnailSeekingBand(
+internal fun ThumbnailSeekingBand(
     activeScrubTimeMs: Long,
     totalSeconds: Int,
     thumbnailCues: List<ThumbnailCue>,
-    activeStream: NetMirrorStream? = null
+    activeStream: NetMirrorStream? = null,
+    playbackFrames: PlaybackSeekFrames? = null,
+    playlist: HlsMediaPlaylist? = null,
+    extractFrame: (suspend (NetMirrorStream, Long) -> ThumbnailCue?)? = null
 ) {
-    val context = LocalContext.current
-    val extractor = remember(activeStream?.url, activeStream?.headers) { lazy { SeekFrameExtractor(context.applicationContext) } }
-    val extractedFrames = remember(activeStream?.url, activeStream?.headers) { mutableStateMapOf<Int, ThumbnailCue>() }
-    val frameCount = ((totalSeconds.toLong() + 9) / 10).coerceIn(1, 8640).toInt()
-    val selectedFrame = (activeScrubTimeMs / 10_000L).toInt().coerceIn(0, frameCount - 1)
-    LaunchedEffect(activeStream, selectedFrame, frameCount, thumbnailCues) {
+    val context = LocalContext.current.applicationContext
+    val extractor = remember(activeStream) { lazy { SeekFrameExtractor(context) } }
+    val extractedFrames = remember(activeStream, thumbnailCues) { mutableStateMapOf<Int, ThumbnailCue>() }
+    val count = if (thumbnailCues.isEmpty()) ((totalSeconds.toLong() + 9) / 10).coerceIn(1, 8640).toInt()
+        else thumbnailCues.size
+    val selected = if (thumbnailCues.isEmpty()) (activeScrubTimeMs / 10_000L).toInt().coerceIn(0, count - 1)
+        else seekPreviewIndex(thumbnailCues, activeScrubTimeMs)
+    val position = reelPosition(selected)
+    val window = sceneWindow(visibleAnchor(position), count)
+    val headers = activeStream?.headers.orEmpty()
+    // Adjacent cues often point to the same sheet. Load it just once per visible URL.
+    val sheets = window.mapNotNull { thumbnailCues.getOrNull(it)?.imageUrl }.distinct().associateWith { url ->
+        key(url) { rememberSpriteSheet(url, headers) }
+    }
+    val tiles = window.associateWith { index ->
+        val cue = thumbnailCues.getOrNull(index)
+        val sheet = sheets[cue?.imageUrl]
+        val sprite = key(index) { remember(sheet, cue) { if (cue != null) sheet?.tile(cue) else null } }
+        sprite ?: playbackFrames?.frame(cue?.startMs ?: index * 10_000L, cue?.endMs ?: (index + 1) * 10_000L)
+    }
+    fun frameTime(index: Int) = thumbnailCues.getOrNull(index)?.startMs ?: index * 10_000L
+    val missing by rememberUpdatedState(window.filter { index ->
+        val cue = thumbnailCues.getOrNull(index)
+        val unavailable = tiles[index] == null && (cue == null || sheets[cue.imageUrl] != null)
+        unavailable && abs(index - selected) <= 3
+    }.sortedBy { abs(it - selected) })
+
+    LaunchedEffect(activeStream, selected, count, thumbnailCues, playlist) {
         val stream = activeStream ?: return@LaunchedEffect
-        if (thumbnailCues.isNotEmpty()) return@LaunchedEffect
-        // A held remote button changes targets quickly. Fetch after it settles,
-        // and prioritize the selected scene before its neighboring frames.
         delay(250L)
-        val frameExtractor = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { extractor.value }
-        val indices = listOf(0, -1, 1, -2, 2, -3, 3).map { selectedFrame + it }.filter { it in 0 until frameCount }
-        extractedFrames.keys.filter { abs(it - selectedFrame) > 12 }.forEach(extractedFrames::remove)
-        for (index in indices) {
-            if (index !in extractedFrames) {
-                frameExtractor.frame(stream, index * 10_000L)?.let { cue ->
-                    extractedFrames[index] = cue.copy(startMs = index * 10_000L, endMs = (index + 1) * 10_000L)
+        extractedFrames.keys.filter { abs(it - selected) > 12 }.forEach(extractedFrames::remove)
+        // Keep an in-flight decode alive when another tile finishes loading. A new
+        // remote target cancels the queue and takes priority after it settles.
+        val attempted = mutableSetOf<Int>()
+        snapshotFlow { missing }.collect {
+            while (true) {
+                val index = missing.firstOrNull { it !in extractedFrames && it !in attempted } ?: break
+                attempted.add(index)
+                val time = frameTime(index)
+                val frame = if (extractFrame != null) extractFrame(stream, time) else withContext(Dispatchers.IO) {
+                    extractor.value.frame(stream, time, exactCueStart = thumbnailCues.isNotEmpty(), playbackPlaylist = playlist)
                 }
+                if (frame != null) extractedFrames[index] = frame
             }
         }
     }
-    val count = if (thumbnailCues.isEmpty()) frameCount else thumbnailCues.size
-    val selected = if (thumbnailCues.isEmpty()) selectedFrame else seekPreviewIndex(thumbnailCues, activeScrubTimeMs)
-    val position = reelPosition(selected)
-    val anchor = visibleAnchor(position)
     val shape = RoundedCornerShape(7.dp)
     Box(Modifier.fillMaxWidth().height(145.dp).testTag("seek_thumbnail_filmstrip")) {
-        for (i in sceneWindow(anchor, count)) {
+        for (i in window) {
             key(i) {
-                val cue = thumbnailCues.getOrNull(i) ?: extractedFrames[i]
+                val cue = thumbnailCues.getOrNull(i)
+                val frame = extractedFrames[i]
+                val tile = tiles[i] ?: frame?.let {
+                    val sheet = rememberSpriteSheet(it.imageUrl, emptyMap())
+                    remember(sheet, it) { sheet?.tile(it) }
+                }
+                val offset = (activeScrubTimeMs - frameTime(selected)).coerceIn(0L,
+                    if (cue == null) 9_999L else (cue.endMs - cue.startMs - 1).coerceAtLeast(0L))
+                val timestamp = watchTime((frameTime(i) + offset).coerceAtMost(totalSeconds * 1000L))
                 Box(Modifier.align(Alignment.Center).size(200.dp, 112.dp)
                     .graphicsLayer {
                         val d = i - position.value
@@ -563,19 +605,20 @@ fun ThumbnailSeekingBand(
                         alpha = (1f - abs(d) * .12f).coerceIn(0f, 1f)
                     }.clip(shape).background(Color(0xFF17202A)).testTag("seek_frame_$i"),
                     contentAlignment = Alignment.Center) {
-                    if (cue == null) Label(watchTime(i * 10_000L), 19, color = Mist)
-                    else SpriteThumbnail(cue, Modifier.fillMaxSize(), activeStream?.headers.orEmpty())
+                    if (tile != null) SpriteThumbnail(tile, Modifier.fillMaxSize().testTag("seek_image_$i"))
+                    else {
+                        val loading = cue != null && sheets[cue.imageUrl] == null
+                        Label(timestamp, 19, if (loading) Modifier.progressSemantics() else Modifier, color = Mist)
+                    }
                 }
-                if (cue != null) Box(Modifier.align(Alignment.Center).width(100.dp)
+                if (tile != null) Box(Modifier.align(Alignment.Center).width(100.dp)
                     .graphicsLayer {
                         val d = i - position.value
                         translationX = (125f * d + 44f * d.coerceIn(-1f, 1f)) * density
                         translationY = (d * d * 5f + 44f) * density
                         rotationZ = 3.8f * d
                         alpha = 1f - expansion(d)
-                    }, contentAlignment = Alignment.Center) { Label(watchTime(cue.startMs + (activeScrubTimeMs -
-                        (thumbnailCues.getOrNull(selected)?.startMs ?: selected * 10_000L))
-                        .coerceIn(0, (cue.endMs - cue.startMs - 1).coerceAtLeast(0))), 11, color = Mist) }
+                    }, contentAlignment = Alignment.Center) { Label(timestamp, 11, color = Mist) }
             }
         }
         Box(Modifier.align(Alignment.Center).size(206.dp, 118.dp)

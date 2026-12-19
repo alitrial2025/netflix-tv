@@ -2,126 +2,77 @@ package com.example.ui.screens
 
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
-import android.util.LruCache
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.dp
 import coil.Coil
 import coil.request.ImageRequest
+import coil.request.SuccessResult
 import coil.size.Size
+import com.example.data.hasScenePixels
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okio.ByteString.Companion.encodeUtf8
 
-private object SpriteBitmapCache {
-    private val maxMemory = (Runtime.getRuntime().maxMemory() / 1024).toInt()
-    private val cacheSize = (maxMemory / 8).coerceAtLeast(4096)
-
-    val cache = object : LruCache<String, Bitmap>(cacheSize) {
-        override fun sizeOf(key: String, bitmap: Bitmap): Int {
-            return bitmap.byteCount / 1024
-        }
+/** A null sheet is still loading. A completed sheet can have an unavailable image or tile. */
+internal class SpriteSheet(private val bitmap: Bitmap?) {
+    fun tile(cue: ThumbnailCue): Bitmap? {
+        val image = bitmap?.takeUnless { it.isRecycled } ?: return null
+        val crop = spritePreviewCrop(cue, image.width, image.height, 200f, 112f) ?: return null
+        if (!image.hasScenePixels(crop.x, crop.y, crop.width, crop.height)) return null
+        // Only upload the small tile to the TV GPU. A full storyboard can exceed its texture limit.
+        return Bitmap.createBitmap(image, crop.x, crop.y, crop.width, crop.height)
     }
 }
 
 @Composable
-fun SpriteThumbnail(
-    cue: ThumbnailCue?,
-    modifier: Modifier = Modifier,
-    headers: Map<String, String> = emptyMap()
-) {
+internal fun rememberSpriteSheet(url: String, headers: Map<String, String>): SpriteSheet? {
     val context = LocalContext.current
-    val cacheKey = remember(cue?.imageUrl, headers) { "${cue?.imageUrl}:${headers.hashCode()}" }
-    var imageBitmap by remember(cacheKey) { mutableStateOf<ImageBitmap?>(null) }
-    var isLoading by remember(cacheKey) { mutableStateOf(false) }
-
-    LaunchedEffect(cacheKey) {
-        val url = cue?.imageUrl
-        if (!url.isNullOrBlank()) {
-            val cached = SpriteBitmapCache.cache.get(cacheKey)
-            if (cached != null && !cached.isRecycled) {
-                imageBitmap = cached.asImageBitmap()
-                isLoading = false
-            } else {
-                isLoading = true
-                withContext(Dispatchers.IO) {
-                    try {
-                        val imageLoader = Coil.imageLoader(context)
-                        val request = ImageRequest.Builder(context)
-                            .data(url)
-                            // VTT coordinates refer to the original sheet, not a downsampled image.
-                            .size(Size.ORIGINAL)
-                            .apply { headers.forEach { (name, value) -> addHeader(name, value) } }
-                            .allowHardware(false) // Required for canvas drawing compatibility
-                            .build()
-                        val result = imageLoader.execute(request)
-                        val drawable = result.drawable
-                        if (drawable is BitmapDrawable && !drawable.bitmap.isRecycled) {
-                            SpriteBitmapCache.cache.put(cacheKey, drawable.bitmap)
-                            withContext(Dispatchers.Main) {
-                                imageBitmap = drawable.bitmap.asImageBitmap()
-                            }
-                        }
-                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                        throw cancelled
-                    } catch (e: Exception) {
-                        e.printStackTrace()
-                    } finally {
-                        withContext(Dispatchers.Main) {
-                            isLoading = false
-                        }
-                    }
+    return key(url, headers) {
+        val sheet by produceState<SpriteSheet?>(null) {
+            value = withContext(Dispatchers.IO) {
+                try {
+                    val cacheKey = (url + "\n" + headers.toSortedMap().entries.joinToString("\n"))
+                        .encodeUtf8().sha256().hex()
+                    val request = ImageRequest.Builder(context)
+                        .data(url)
+                        .memoryCacheKey(cacheKey)
+                        .diskCacheKey(cacheKey)
+                        .size(Size.ORIGINAL)
+                        .apply { headers.forEach { (name, value) -> addHeader(name, value) } }
+                        .allowHardware(false)
+                        .build()
+                    val result = Coil.imageLoader(context).execute(request) as? SuccessResult
+                    SpriteSheet((result?.drawable as? BitmapDrawable)?.bitmap)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    SpriteSheet(null)
                 }
             }
-        } else {
-            imageBitmap = null
-            isLoading = false
         }
-    }
-
-    Box(
-        modifier = modifier.background(Color.Black),
-        contentAlignment = Alignment.Center
-    ) {
-        val bitmap = imageBitmap
-        if (bitmap != null && cue != null) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val crop = spritePreviewCrop(cue, bitmap.width, bitmap.height, size.width, size.height)
-                if (crop != null) {
-                    drawImage(
-                        image = bitmap,
-                        srcOffset = IntOffset(crop.x, crop.y),
-                        srcSize = IntSize(crop.width, crop.height),
-                        dstOffset = IntOffset(0, 0),
-                        dstSize = IntSize(size.width.toInt(), size.height.toInt())
-                    )
-                }
-            }
-        } else {
-            if (isLoading) {
-                CircularProgressIndicator(
-                    color = Color.Red,
-                    strokeWidth = 2.dp
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.DarkGray.copy(alpha = 0.5f))
-                )
-            }
-        }
+        sheet
     }
 }
 
+@Composable
+fun SpriteThumbnail(cue: ThumbnailCue?, modifier: Modifier = Modifier, headers: Map<String, String> = emptyMap()) {
+    if (cue == null) return
+    val sheet = rememberSpriteSheet(cue.imageUrl, headers)
+    val tile = remember(sheet, cue) { sheet?.tile(cue) }
+    if (tile != null) SpriteThumbnail(tile, modifier)
+}
+
+@Composable
+internal fun SpriteThumbnail(tile: Bitmap, modifier: Modifier) {
+    val image = remember(tile) { tile.asImageBitmap() }
+    Canvas(modifier) {
+        drawImage(image, srcOffset = IntOffset.Zero, srcSize = IntSize(image.width, image.height),
+            dstOffset = IntOffset.Zero, dstSize = IntSize(size.width.toInt(), size.height.toInt()))
+    }
+}
