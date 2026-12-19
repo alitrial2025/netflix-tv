@@ -10,6 +10,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -791,20 +792,32 @@ private class HomeRenderScope(
     val isBillboardFocused: Boolean get() = currentFocusLevelState.intValue < 0
 }
 
-/** Keep the app's existing profile menu, preview ownership, and ranked tab data. */
+private fun HomeRenderScope.switchProfile(profile: Profile) {
+    when {
+        profile.id != selectedProfile?.id && !profile.pin.isNullOrBlank() -> {
+            viewModel.stopHomePreviews()
+            lockedProfile = profile
+        }
+        profile.id != selectedProfile?.id && profile.isKid -> enteringKidProfile = profile
+        else -> viewModel.selectProfile(profile)
+    }
+}
+
+private enum class HomeMenu { Sections, Profile, Help }
+
 @Composable
 private fun ReelScene(scope: HomeRenderScope): Unit = with(scope) {
     val vm = viewModel
     val holder = rememberSaveableStateHolder()
     var page by rememberSaveable { mutableStateOf("Reel") }
     var fromBrowse by rememberSaveable { mutableStateOf(false) }
-    var menu by remember { mutableStateOf(false) }
-    var profileMenu by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf<HomeMenu?>(null) }
+    val homeFocus = rememberSaveable { mutableStateOf(HomeFocus.Reel) }
     var selection by rememberSaveable { mutableStateOf("") }
     val catalog = catalogBuckets.all
     val newRows = tabRowsCache[contentTab]
     var rows by remember(contentTab) { mutableStateOf<List<Shelf>>(emptyList()) }
-    LaunchedEffect(newRows) { if (newRows != null) rows = newRows }
+    LaunchedEffect(contentTab, newRows) { if (newRows != null) rows = newRows }
     val ranked = curatedBillboardCandidates[contentTab].orEmpty()
     val shelves = remember(rows, ranked, contentTab, catalog, newRows != null) {
         buildList {
@@ -819,13 +832,15 @@ private fun ReelScene(scope: HomeRenderScope): Unit = with(scope) {
     fun visit(target: String) {
         when (target) {
             "Profile", "Menu" -> {
-                profileMenu = target == "Profile"
-                menu = true
+                menu = if (target == "Profile") HomeMenu.Profile else HomeMenu.Sections
                 vm.stopHomePreviews()
             }
-            "My Netflix" -> {
-                contentTab = target
+            "Home", "Series", "Films", "My Netflix" -> {
+                menu = null
+                homeFocus.value = HomeFocus.Reel
+                page = "Reel"
                 navBarTab = target
+                contentTab = target
             }
             else -> {
                 fromBrowse = page == "Browse"
@@ -845,22 +860,7 @@ private fun ReelScene(scope: HomeRenderScope): Unit = with(scope) {
             }
         }
     }
-    LaunchedEffect(menu) {
-        if (menu) {
-            withFrameNanos { }
-            if (profileMenu) profileFocusRequester.requestFocus() else requestNavBarFocus()
-        } else currentFocusLevel = -1
-    }
-    LaunchedEffect(pendingTabFocus) {
-        val tab = pendingTabFocus ?: return@LaunchedEffect
-        menu = false
-        pendingTabFocus = null
-        if (tab == "Search") {
-            visit("Search")
-            navBarTab = "Home"
-            contentTab = "Home"
-        } else page = "Reel"
-    }
+    LaunchedEffect(Unit) { currentFocusLevel = -1 }
     LaunchedEffect(shelves.isNotEmpty(), page) {
         if (shelves.isNotEmpty() || page != "Reel") {
             homeRowsReady = true
@@ -871,50 +871,82 @@ private fun ReelScene(scope: HomeRenderScope): Unit = with(scope) {
         vm.cacheMovie(item)
         if (item.isComingSoon) vm.toggleReminder(item) else currentOnMovieClick(item)
     }
-    androidx.activity.compose.BackHandler(menu || page != "Reel" || contentTab != "Home") {
+    androidx.activity.compose.BackHandler(menu != null || page != "Reel" || contentTab != "Home") {
         when {
-            menu -> {
-                menu = false
-                if (contentTab == "Search") { navBarTab = "Home"; contentTab = "Home" }
-            }
+            menu != null -> menu = null
             page != "Reel" -> goBack()
-            else -> { navBarTab = "Home"; contentTab = "Home" }
+            else -> visit("Home")
         }
     }
-    Box(Modifier.fillMaxSize()) {
-        ReelStage {
-            holder.SaveableStateProvider(if (page == "Reel") "Reel-$contentTab" else page) {
-                when (page) {
-                    "Search" -> ReelSearch(vm, catalog, ::goBack, open)
-                    "Browse" -> {
-                        val filters = remember(catalogBuckets, rows, categoryRows) {
-                            val genres = mapOf("Action" to 28, "Dramas" to 18, "Comedies" to 35, "Romance" to 10749,
-                                "Sci-Fi" to 878, "Animation" to 16, "Kids & Family" to 10751, "Thrillers" to 53,
-                                "Documentaries" to 99, "Horror" to 27, "Fantasy" to 14)
-                            val genresByName = genres.map { (name, genre) ->
-                                name to catalog.filter { it.genreIds.contains(genre) }
-                            }
-                            (listOf("All titles" to catalog, "Series" to catalog.filter { it.isSeriesContent() },
-                                "Films" to catalog.filterNot { it.isSeriesContent() }) + genresByName + rows + categoryRows)
-                                .filter { it.second.isNotEmpty() }.distinctBy { it.first }
+    ReelStage {
+        holder.SaveableStateProvider(if (page == "Reel") "Reel-$contentTab" else page) {
+            when (page) {
+                "Search" -> ReelSearch(vm, catalog, ::goBack, open)
+                "Browse" -> {
+                    val filters = remember(catalogBuckets, rows, categoryRows) {
+                        val genres = mapOf("Action" to 28, "Dramas" to 18, "Comedies" to 35, "Romance" to 10749,
+                            "Sci-Fi" to 878, "Animation" to 16, "Kids & Family" to 10751, "Thrillers" to 53,
+                            "Documentaries" to 99, "Horror" to 27, "Fantasy" to 14)
+                        val genresByName = genres.map { (name, genre) ->
+                            name to catalog.filter { it.genreIds.contains(genre) }
                         }
-                        if (filters.isNotEmpty()) ReelBrowse(vm, filters, active, myListMovieIds,
-                            ::goBack, { visit("Search") }, open)
+                        (listOf("All titles" to catalog, "Series" to catalog.filter { it.isSeriesContent() },
+                            "Films" to catalog.filterNot { it.isSeriesContent() }) + genresByName + rows + categoryRows)
+                            .filter { it.second.isNotEmpty() }.distinctBy { it.first }
                     }
-                    "Explore" -> if (active != null) ReelExplore(vm, active, catalog, isLowMemoryDevice, ::goBack, open)
-                    else -> ReelHome(vm, selectedProfile, shelves, !menu && lockedProfile == null && enteringKidProfile == null,
-                        myListMovieIds, remindedMovieIds, continueWatchingProgressMap, isLowMemoryDevice,
-                        onSelection = { item ->
-                            selection = item.identity
-                            tabFocusedMovies[contentTab] = item
-                            vm.updateCurrentMovie(item)
-                        },
-                        onReady = { homeArtworkReady = true }, onPlay = currentOnPlayMovie, onDetails = open,
-                        onPage = ::visit, onMenu = { visit("Menu") })
+                    if (filters.isNotEmpty()) ReelBrowse(vm, filters, active, myListMovieIds,
+                        ::goBack, { visit("Search") }, open)
+                    else EmptyDiscovery(::goBack)
                 }
+                "Explore" -> if (active != null) key(active.identity) {
+                    ReelExplore(vm, active, catalog, isLowMemoryDevice, ::goBack, open)
+                } else EmptyDiscovery(::goBack)
+                else -> ReelHome(vm, selectedProfile, shelves, menu == null && lockedProfile == null && enteringKidProfile == null,
+                    myListMovieIds, remindedMovieIds, continueWatchingProgressMap, isLowMemoryDevice,
+                    onSelection = { item ->
+                        selection = item.identity
+                        tabFocusedMovies[contentTab] = item
+                        vm.updateCurrentMovie(item)
+                    },
+                    onReady = { homeArtworkReady = true }, onPlay = currentOnPlayMovie, onDetails = open,
+                    onPage = ::visit, onMenu = { visit("Menu") }, section = contentTab, focusState = homeFocus)
             }
         }
-        if (menu) Box(Modifier.fillMaxWidth().background(NetflixBlack)) { HomeNavigationBar(scope, contentTab == "Search") }
+        when (menu) {
+            HomeMenu.Sections -> ReelMenuLayer(Alignment.TopCenter, { menu = null }) {
+                ReelSections(vm, contentTab, ::visit) { menu = null }
+            }
+            HomeMenu.Profile -> ReelMenuLayer(Alignment.TopEnd, { menu = null }) {
+                val activity = LocalContext.current as? android.app.Activity
+                val kids = profiles.firstOrNull { it.isKid }
+                HomeProfileMenu(
+                    currentProfile = selectedProfile ?: profiles.firstOrNull() ?: Profile("guest", "Guest"),
+                    alternateProfile = kids,
+                    onSwitchProfiles = { menu = null; onNavigateToProfiles() },
+                    onAlternateProfile = {
+                        menu = null
+                        if (kids != null) switchProfile(kids) else onNavigateToProfiles()
+                    },
+                    onHelp = { menu = HomeMenu.Help },
+                    onCollections = { menu = null; onOpenCollections() },
+                    onWatchTogether = { menu = null; onWatchTogether() },
+                    onExit = { menu = null; activity?.finishAffinity() },
+                    onReturnToTabs = { menu = null }
+                )
+            }
+            HomeMenu.Help -> HomeHelpDialog { menu = null }
+            null -> Unit
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.EmptyDiscovery(back: () -> Unit) {
+    NightSky(landscape = false)
+    Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        Label("No titles available yet", 22)
+        ActionPill("Back to Reel", Modifier.focusRequester(initialControl()), action = back)
     }
 }
 
@@ -1093,16 +1125,7 @@ private fun HomeNavigationBar(scope: HomeRenderScope, isSearchTab: Boolean): Uni
             myNetflixTabFocusRequester = myNetflixTabFocusRequester,
             selectedProfile = selectedProfile,
             profiles = profiles,
-            onProfileSelected = { profile ->
-                if (!profile.pin.isNullOrBlank() && selectedProfile?.id != profile.id) {
-                    viewModel.stopHomePreviews()
-                    lockedProfile = profile
-                } else if (profile.isKid && selectedProfile?.id != profile.id) {
-                    enteringKidProfile = profile
-                } else {
-                    viewModel.selectProfile(profile)
-                }
-            },
+            onProfileSelected = scope::switchProfile,
             onManageProfiles = onNavigateToProfiles,
             onOpenCollections = onOpenCollections,
             onWatchTogether = onWatchTogether,

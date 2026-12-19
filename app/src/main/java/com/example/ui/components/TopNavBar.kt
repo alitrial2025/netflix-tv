@@ -467,7 +467,7 @@ private class ProfileMenuPositionProvider(
 }
 
 @Composable
-private fun HomeProfileMenu(
+internal fun HomeProfileMenu(
     currentProfile: Profile,
     alternateProfile: Profile?,
     onSwitchProfiles: () -> Unit,
@@ -920,140 +920,141 @@ fun TopNavBar(
         }
     }
 
-    if (showHelpDialog) {
-        val closeButtonFocusRequester = remember { FocusRequester() }
-        LaunchedEffect(Unit) {
-            kotlinx.coroutines.delay(80)
-            closeButtonFocusRequester.safeRequestFocus()
-        }
+    if (showHelpDialog) HomeHelpDialog {
+        showHelpDialog = false
+        menuReturnTarget = profileFocusRequester
+    }
+}
 
-        Dialog(
-            onDismissRequest = {
-                showHelpDialog = false
-                menuReturnTarget = profileFocusRequester
-            },
-            properties = DialogProperties(
-                usePlatformDefaultWidth = false,
-                dismissOnBackPress = true,
-                dismissOnClickOutside = true
-            )
+@Composable
+internal fun HomeHelpDialog(onClose: () -> Unit) {
+    val closeButtonFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(80)
+        closeButtonFocusRequester.safeRequestFocus()
+    }
+
+    Dialog(
+        onDismissRequest = {
+            onClose()
+        },
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = true,
+            dismissOnClickOutside = true
+        )
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(com.example.ui.reel.Night)
+                .clickable {
+                    onClose()
+                },
+            contentAlignment = Alignment.Center
         ) {
-            Box(
+            Surface(
+                onClick = { /* Keep inside dialog */ },
                 modifier = Modifier
-                    .fillMaxSize()
-                    .background(com.example.ui.reel.Night)
-                    .clickable {
-                        showHelpDialog = false
-                        menuReturnTarget = profileFocusRequester
-                    },
-                contentAlignment = Alignment.Center
+                    .width(460.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color(0xFF162339))
+                    .border(1.dp, com.example.ui.reel.Ice.copy(.32f), RoundedCornerShape(16.dp))
+                    .padding(24.dp),
+                shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(16.dp)),
+                colors = ClickableSurfaceDefaults.colors(
+                    containerColor = Color(0xFF162339),
+                    focusedContainerColor = Color(0xFF162339)
+                ),
+                scale = ClickableSurfaceDefaults.scale(focusedScale = 1.0f)
             ) {
-                Surface(
-                    onClick = { /* Keep inside dialog */ },
-                    modifier = Modifier
-                        .width(460.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color(0xFF162339))
-                        .border(1.dp, com.example.ui.reel.Ice.copy(.32f), RoundedCornerShape(16.dp))
-                        .padding(24.dp),
-                    shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(16.dp)),
-                    colors = ClickableSurfaceDefaults.colors(
-                        containerColor = Color(0xFF162339),
-                        focusedContainerColor = Color(0xFF162339)
-                    ),
-                    scale = ClickableSurfaceDefaults.scale(focusedScale = 1.0f)
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
+                    Icon(
+                        imageVector = Icons.Default.HelpOutline,
+                        contentDescription = null,
+                        tint = NetflixRed,
+                        modifier = Modifier.size(44.dp)
+                    )
+
+                    Text(
+                        text = "Netflix Help Center",
+                        color = Color.White,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+
                     Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(com.example.ui.reel.Night, RoundedCornerShape(10.dp))
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.HelpOutline,
-                            contentDescription = null,
-                            tint = NetflixRed,
-                            modifier = Modifier.size(44.dp)
-                        )
-
                         Text(
-                            text = "Netflix Help Center",
-                            color = Color.White,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold
+                            text = "• App Version: ${com.example.BuildConfig.VERSION_NAME} (Android TV Edition)",
+                            color = Color(0xFFE6E6E6),
+                            fontSize = 13.5.sp
                         )
+                        Text(
+                            text = "• Quick Controls: Use D-pad to navigate, Select/OK to play.",
+                            color = Color(0xFFE6E6E6),
+                            fontSize = 13.5.sp
+                        )
+                        Text(
+                            text = "• Back button returns to previous screen or exits dialogs.",
+                            color = Color(0xFFE6E6E6),
+                            fontSize = 13.5.sp
+                        )
+                        Text(
+                            text = "• Manage profiles or adjust playback in the Profiles screen.",
+                            color = Color(0xFFE6E6E6),
+                            fontSize = 13.5.sp
+                        )
+                    }
 
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(com.example.ui.reel.Night, RoundedCornerShape(10.dp))
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = "• App Version: 2.4.0 (Android TV Edition)",
-                                color = Color(0xFFE6E6E6),
-                                fontSize = 13.5.sp
-                            )
-                            Text(
-                                text = "• Quick Controls: Use D-pad to navigate, Select/OK to play.",
-                                color = Color(0xFFE6E6E6),
-                                fontSize = 13.5.sp
-                            )
-                            Text(
-                                text = "• Back button returns to previous screen or exits dialogs.",
-                                color = Color(0xFFE6E6E6),
-                                fontSize = 13.5.sp
-                            )
-                            Text(
-                                text = "• Manage profiles or adjust playback in the Profiles screen.",
-                                color = Color(0xFFE6E6E6),
-                                fontSize = 13.5.sp
-                            )
-                        }
-
-                        var isCloseFocused by remember { mutableStateOf(false) }
-                        Surface(
-                            onClick = {
-                                showHelpDialog = false
-                                menuReturnTarget = profileFocusRequester
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(44.dp)
-                                .focusRequester(closeButtonFocusRequester)
-                                .onFocusChanged { isCloseFocused = it.isFocused }
-                                .onPreviewKeyEvent { keyEvent ->
-                                    if (keyEvent.type == KeyEventType.KeyDown) {
-                                        val code = keyEvent.nativeKeyEvent.keyCode
-                                        if (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER) {
-                                            showHelpDialog = false
-                                            menuReturnTarget = profileFocusRequester
-                                            true
-                                        } else if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE) {
-                                            showHelpDialog = false
-                                            menuReturnTarget = profileFocusRequester
-                                            true
-                                        } else false
+                    var isCloseFocused by remember { mutableStateOf(false) }
+                    Surface(
+                        onClick = {
+                            onClose()
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                            .focusRequester(closeButtonFocusRequester)
+                            .onFocusChanged { isCloseFocused = it.isFocused }
+                            .onPreviewKeyEvent { keyEvent ->
+                                if (keyEvent.type == KeyEventType.KeyDown) {
+                                    val code = keyEvent.nativeKeyEvent.keyCode
+                                    if (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER) {
+                                        onClose()
+                                        true
+                                    } else if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE) {
+                                        onClose()
+                                        true
                                     } else false
-                                },
-                            shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(8.dp)),
-                            colors = ClickableSurfaceDefaults.colors(
-                                containerColor = if (isCloseFocused) Color.White else NetflixRed,
-                                focusedContainerColor = Color.White
-                            ),
-                            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f)
+                                } else false
+                            },
+                        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(8.dp)),
+                        colors = ClickableSurfaceDefaults.colors(
+                            containerColor = if (isCloseFocused) Color.White else NetflixRed,
+                            focusedContainerColor = Color.White
+                        ),
+                        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f)
+                    ) {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Box(
-                                modifier = Modifier.fillMaxSize(),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "Close",
-                                    color = if (isCloseFocused) Color.Black else Color.White,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
+                            Text(
+                                text = "Close",
+                                color = if (isCloseFocused) Color.Black else Color.White,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
                 }

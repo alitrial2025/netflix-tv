@@ -57,7 +57,8 @@ enum class ProfileScreenMode {
 fun ProfileScreen(
     viewModel: NetflixViewModel,
     onProfileSelected: (Profile) -> Unit,
-    onEditProfile: (String) -> Unit
+    onEditProfile: (String) -> Unit,
+    onReturnHome: (() -> Unit)? = null
 ) {
     val profiles by viewModel.profiles.collectAsStateWithLifecycle()
     val userSubscription by viewModel.userSubscription.collectAsStateWithLifecycle()
@@ -67,6 +68,7 @@ fun ProfileScreen(
     if ((profiles.isEmpty() && isProfilesLoading) || profilesLoadError != null) {
         ProfileSelectionLoadScreen(
             errorMessage = profilesLoadError,
+            onReturnHome = onReturnHome,
             onRetry = { viewModel.listenToFirestoreProfiles() }
         )
         return
@@ -78,7 +80,7 @@ fun ProfileScreen(
         ProfileSetupWalkthroughScreen(
             viewModel = viewModel,
             onComplete = onProfileSelected,
-            onCancel = null
+            onCancel = onReturnHome
         )
         return
     }
@@ -96,10 +98,8 @@ fun ProfileScreen(
             ProfileScreenMode.LOADING -> {
                 // Don't allow back during the loading transition; let it finish.
             }
-            ProfileScreenMode.LIST -> {
-                // No-op on TV — this is the app root. Avoids accidentally exiting to
-                // the launcher when the user presses Back from the profile list.
-            }
+            // A startup picker is the root. A picker opened from the avatar can return.
+            ProfileScreenMode.LIST -> onReturnHome?.invoke()
         }
     }
 
@@ -319,9 +319,9 @@ fun ProfileScreen(
 }
 
 @Composable
-private fun ProfileSelectionLoadScreen(errorMessage: String?, onRetry: () -> Unit) {
+private fun ProfileSelectionLoadScreen(errorMessage: String?, onReturnHome: (() -> Unit)?, onRetry: () -> Unit) {
     val retryRequester = remember { FocusRequester() }
-    androidx.activity.compose.BackHandler { }
+    androidx.activity.compose.BackHandler { onReturnHome?.invoke() }
     LaunchedEffect(errorMessage) {
         if (errorMessage != null) {
             withFrameNanos { }

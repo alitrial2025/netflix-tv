@@ -60,6 +60,12 @@ fun ProfileSetupWalkthroughScreen(
     var step by remember { mutableIntStateOf(1) }
     var currentSubScreen by remember { mutableStateOf(WalkthroughSubScreen.MAIN) }
 
+    var returnTo by remember { mutableStateOf(WalkthroughSubScreen.MAIN) }
+    fun edit(screen: WalkthroughSubScreen) {
+        returnTo = screen
+        currentSubScreen = screen
+    }
+
     var name by remember { mutableStateOf("") }
     var avatarUrl by remember { mutableStateOf<String?>(ProfileIcons.ICONS.firstOrNull()) }
     var avatarColor by remember { mutableStateOf(Color(0xFFE50914)) }
@@ -153,14 +159,16 @@ fun ProfileSetupWalkthroughScreen(
                     ) { currentStep ->
                         when (currentStep) {
                             1 -> WalkthroughStep1(
+                                returnTo = returnTo,
                                 name = name,
                                 avatarUrl = avatarUrl,
                                 avatarColor = avatarColor,
-                                onNameClick = { currentSubScreen = WalkthroughSubScreen.NAME_EDITOR },
-                                onIconClick = { currentSubScreen = WalkthroughSubScreen.ICON_PICKER },
+                                onNameClick = { edit(WalkthroughSubScreen.NAME_EDITOR) },
+                                onIconClick = { edit(WalkthroughSubScreen.ICON_PICKER) },
                                 onNext = { step = 2 }
                             )
                             2 -> WalkthroughStep2(
+                                returnTo = returnTo,
                                 name = name,
                                 isKid = isKid,
                                 language = language,
@@ -173,7 +181,7 @@ fun ProfileSetupWalkthroughScreen(
                                     maturityRating = if (isKid) "7+" else "18+"
                                     avatarColor = if (isKid) Color(0xFFFF9D2B) else Color(0xFFE50914)
                                 },
-                                onLanguageClick = { currentSubScreen = WalkthroughSubScreen.LANGUAGE_PICKER },
+                                onLanguageClick = { edit(WalkthroughSubScreen.LANGUAGE_PICKER) },
                                 onMaturityClick = {
                                     if (!isKid) {
                                         val levels = listOf("All Ages", "7+", "13+", "16+", "18+")
@@ -181,7 +189,7 @@ fun ProfileSetupWalkthroughScreen(
                                         maturityRating = levels[(idx + 1) % levels.size]
                                     }
                                 },
-                                onPinClick = { currentSubScreen = WalkthroughSubScreen.PIN_EDITOR },
+                                onPinClick = { edit(WalkthroughSubScreen.PIN_EDITOR) },
                                 onNext = { step = 3 }
                             )
                             3 -> WalkthroughStep3(
@@ -250,23 +258,25 @@ fun ProfileSetupWalkthroughScreen(
 }
 
 @Composable
-private fun WalkthroughStep1(name: String, avatarUrl: String?, avatarColor: Color, onNameClick: () -> Unit,
+private fun WalkthroughStep1(returnTo: WalkthroughSubScreen, name: String, avatarUrl: String?, avatarColor: Color, onNameClick: () -> Unit,
                              onIconClick: () -> Unit, onNext: () -> Unit) {
     IdentityPage(name, avatarUrl, avatarColor, Ice, 1, "Make it yours", "Your profile") {
         val first = initialControl()
+        val picture = returnTo == WalkthroughSubScreen.ICON_PICKER
         Label("Choose the name and picture you'll see on this TV.", 16, color = Mist, bold = false, lines = 2)
         Spacer(Modifier.height(32.dp))
         Setting("Profile name", name.ifBlank { "Add a name" }, Icons.Default.Person,
-            Modifier.fillMaxWidth().focusRequester(first), action = onNameClick)
+            Modifier.fillMaxWidth().then(if (picture) Modifier else Modifier.focusRequester(first)), action = onNameClick)
         Spacer(Modifier.height(10.dp))
-        Setting("Profile picture", "Choose", Icons.Default.Mood, Modifier.fillMaxWidth(), action = onIconClick)
+        Setting("Profile picture", "Choose", Icons.Default.Mood,
+            Modifier.fillMaxWidth().then(if (picture) Modifier.focusRequester(first) else Modifier), action = onIconClick)
         Spacer(Modifier.height(38.dp))
         ActionPill("Continue", Modifier.width(156.dp), action = onNext)
     }
 }
 
 @Composable
-private fun WalkthroughStep2(name: String, isKid: Boolean, language: String, maturityRating: String,
+private fun WalkthroughStep2(returnTo: WalkthroughSubScreen, name: String, isKid: Boolean, language: String, maturityRating: String,
                              pin: String, avatarUrl: String?, avatarColor: Color, onKidToggle: () -> Unit,
                              onLanguageClick: () -> Unit, onMaturityClick: () -> Unit,
                              onPinClick: () -> Unit, onNext: () -> Unit) {
@@ -274,17 +284,23 @@ private fun WalkthroughStep2(name: String, isKid: Boolean, language: String, mat
     IdentityPage(name, avatarUrl, avatarColor, accent, 2, "Viewing preferences",
         listOfNotNull(if (isKid) "Kids" else null, language, maturityRating).joinToString("  ·  ")) {
         val first = initialControl()
+        val target = when (returnTo) {
+            WalkthroughSubScreen.LANGUAGE_PICKER, WalkthroughSubScreen.PIN_EDITOR -> returnTo
+            else -> WalkthroughSubScreen.MAIN
+        }
+        fun field(screen: WalkthroughSubScreen) = Modifier.fillMaxWidth()
+            .then(if (target == screen) Modifier.focusRequester(first) else Modifier)
         Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Setting("Kids profile", if (isKid) "On" else "Off", Icons.Default.ChildCare,
-                Modifier.fillMaxWidth().focusRequester(first), isKid, accent, onKidToggle)
-            Setting("Language", language, Icons.Default.Translate, Modifier.fillMaxWidth(),
+                field(WalkthroughSubScreen.MAIN), isKid, accent, onKidToggle)
+            Setting("Language", language, Icons.Default.Translate, field(WalkthroughSubScreen.LANGUAGE_PICKER),
                 accent = accent, action = onLanguageClick)
             if (!isKid) Setting("Age rating", maturityRating, Icons.Default.VerifiedUser, Modifier.fillMaxWidth(),
                 accent = accent, action = onMaturityClick)
             else Label("Kids profiles use the family catalog.", 14, Modifier.height(48.dp)
                 .padding(top = 6.dp), Cream, false, 2)
             Setting("Profile PIN", if (pin.isBlank()) "Add PIN" else "On", Icons.Default.Lock,
-                Modifier.fillMaxWidth(), accent = accent, action = onPinClick)
+                field(WalkthroughSubScreen.PIN_EDITOR), accent = accent, action = onPinClick)
         }
         Spacer(Modifier.height(25.dp))
         ActionPill("Continue", Modifier.width(156.dp), accent, onNext)

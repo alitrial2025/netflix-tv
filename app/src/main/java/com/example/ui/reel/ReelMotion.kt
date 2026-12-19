@@ -39,11 +39,12 @@ internal fun Modifier.slideSlot(index: Int, first: State<Float>, step: Int) = gr
 }
 
 @Composable
-internal fun SlidingShelf(index: Pair<Int, Int>, modifier: Modifier, content: @Composable (Pair<Int, Int>) -> Unit) {
+internal fun SlidingShelf(index: Pair<Int, Int>, modifier: Modifier, travelFraction: Float = 1f,
+                          content: @Composable (Pair<Int, Int>) -> Unit) {
     AnimatedContent(index, modifier, transitionSpec = {
         val sign = if (compareValuesBy(targetState, initialState, { it.first }, { it.second }) > 0) 1 else -1
-        (slideInVertically(tween(285)) { it * sign } + fadeIn(tween(185))) togetherWith
-            (slideOutVertically(tween(285)) { -it * sign } + fadeOut(tween(220)))
+        (slideInVertically(tween(285)) { (it * sign * travelFraction).toInt() } + fadeIn(tween(185))) togetherWith
+            (slideOutVertically(tween(285)) { (-it * sign * travelFraction).toInt() } + fadeOut(tween(220)))
     }, label = "Vertical shelf", content = { page -> Box(Modifier.fillMaxSize()) { content(page) } })
 }
 

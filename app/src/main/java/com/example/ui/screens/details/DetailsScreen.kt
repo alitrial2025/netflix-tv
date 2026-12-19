@@ -413,12 +413,12 @@ fun DetailsScreen(
 
     LaunchedEffect(showModalScreen) {
         if (showModalScreen) {
-            delay(320)
+            withFrameNanos { }
             try { modalUpRequester.requestFocus() } catch (e: Exception) {
                 android.util.Log.w("DetailsScreen", "modalUpRequester.requestFocus failed", e)
             }
         } else if (lastModalCloseTime > 0L) {
-            delay(240)
+            withFrameNanos { }
             val toFocus = lastFocusedSourceRequester ?: playButtonRequester
             try { toFocus.requestFocus() } catch (e: Exception) {
                 try { playButtonRequester.requestFocus() } catch (_: Exception) {}
@@ -428,19 +428,13 @@ fun DetailsScreen(
 
     var focusSettleKey by remember(movie.id) { mutableIntStateOf(0) }
     LaunchedEffect(movieKey, focusSettleKey) {
-        if (focusSettleKey == 0) {
+        if (showModalScreen || showUpgradeModal) return@LaunchedEffect
+        withFrameNanos { }
+        if (!showModalScreen && !showUpgradeModal) {
             try {
-                androidx.compose.runtime.withFrameNanos { /* lay out the controls first */ }
                 playButtonRequester.requestFocus()
-            } catch (e: Exception) {
-                android.util.Log.w("DetailsScreen", "initial playButtonRequester.requestFocus failed", e)
-            }
-        } else {
-            try {
-                androidx.compose.runtime.withFrameNanos { /* commit first frame */ }
-                playButtonRequester.requestFocus()
-            } catch (e: Exception) {
-                android.util.Log.w("DetailsScreen", "resume playButtonRequester.requestFocus failed", e)
+            } catch (e: IllegalStateException) {
+                android.util.Log.w("DetailsScreen", "Cannot focus play on entry", e)
             }
         }
     }
@@ -502,7 +496,8 @@ fun DetailsScreen(
                     val keyCode = keyEvent.nativeKeyEvent.keyCode
                     if (!isUiVisible) {
                         isUiVisible = true
-                        return@onPreviewKeyEvent true
+                        // The first arrow both reveals the controls and moves focus.
+                        if (keyCode !in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT) return@onPreviewKeyEvent true
                     }
                     if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_ESCAPE) {
                         handleBack()

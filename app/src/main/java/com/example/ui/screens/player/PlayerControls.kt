@@ -59,10 +59,19 @@ internal fun Player.seekByStep(step: Int) {
 @Composable
 private fun Modifier.playerButton(title: String, enabled: Boolean = true, click: () -> Unit): Modifier {
     if (!enabled) return this
-    return selectableTile(title, false, click).onKeyEvent {
+    var pressed by remember { mutableIntStateOf(KeyEvent.KEYCODE_UNKNOWN) }
+    return selectableTile(title, false, click).onFocusChanged {
+        if (!it.isFocused) pressed = KeyEvent.KEYCODE_UNKNOWN
+    }.onKeyEvent {
         val e = it.nativeKeyEvent
         if (!e.keyCode.isOk() && e.keyCode != KeyEvent.KEYCODE_SPACE) return@onKeyEvent false
-        if (e.action == KeyEvent.ACTION_UP && !e.isCanceled) click()
+        if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) pressed = e.keyCode
+        if (e.action == KeyEvent.ACTION_UP) {
+            // A modal or scrubber can take focus between down and up.
+            val activate = pressed == e.keyCode && !e.isCanceled
+            pressed = KeyEvent.KEYCODE_UNKNOWN
+            if (activate) click()
+        }
         true
     }.focusable()
 }

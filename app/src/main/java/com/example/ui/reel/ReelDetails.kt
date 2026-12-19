@@ -54,6 +54,8 @@ internal fun ReelDetails(
     val cw = progress?.takeIf { !series || it.season == season }
     val resume = cw != null && cw.playbackPositionMs > 0 && cw.durationMs > 0
     val playEpisode = cw?.episode ?: episode
+    val playName = cw?.episodeName?.takeIf { it.isNotBlank() }
+        ?: episodes.firstOrNull { it.episodeNumber == playEpisode }?.title.orEmpty()
     val loggedIn = vm.isUserLoggedIn()
     val locked = vm.isMovieLocked(movie)
     val title = when {
@@ -110,9 +112,9 @@ internal fun ReelDetails(
         Row(Modifier.offset(42.dp, 329.dp).focusProperties { down = tabRequesters.getValue(topic) }.focusGroup(),
             horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             DetailButton(if (locked && loggedIn) Icons.Default.Lock else Icons.Default.PlayArrow, title,
-                Modifier.focusRequester(playFocus), true) { play(playEpisode, cw?.episodeName.orEmpty()) }
+                Modifier.focusRequester(playFocus), true) { play(playEpisode, playName) }
             if (loggedIn) DetailButton(Icons.Default.OndemandVideo, "Trailer", showText = true) {
-                play(playEpisode, cw?.episodeName.orEmpty(), true)
+                play(playEpisode, playName, true)
             }
             DetailButton(if (saved) Icons.Default.Check else Icons.Default.Add, if (saved) "Remove from My List" else "My List") {
                 vm.cacheMovie(movie)
@@ -127,10 +129,10 @@ internal fun ReelDetails(
         Row(Modifier.offset(42.dp, 382.dp).width(876.dp).height(38.dp)
             .focusProperties { up = playFocus }.focusGroup(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(29.dp)) {
-            topics.forEachIndexed { i, item ->
+            topics.forEach { item ->
                 var focused by remember { mutableStateOf(false) }
                 val enabled = item == topic
-                val mod = if (i == 0) Modifier.focusRequester(tabsFocus) else Modifier
+                val mod = if (enabled) Modifier.focusRequester(tabsFocus) else Modifier
                 Column(mod.focusRequester(tabRequesters.getValue(item)).onFocusChanged {
                     focused = it.isFocused
                     if (focused) topic = item
@@ -155,8 +157,9 @@ internal fun ReelDetails(
             when (topic) {
                 "Episodes" -> if (episodes.isNotEmpty()) {
                     key(season) {
-                        DetailStrip(episodes.size, accent, { focusedEpisode = it?.let(episodes::get) },
-                            { play(episodes[it].episodeNumber, episodes[it].title) }) { i, selected, click ->
+                        DetailStrip(episodes.size, accent, { focusedEpisode = it?.let(episodes::getOrNull) },
+                            { play(episodes[it].episodeNumber, episodes[it].title) },
+                            start = episodes.indexOfFirst { it.episodeNumber == playEpisode }.coerceAtLeast(0)) { i, selected, click ->
                             val ep = episodes[i]
                             val isPlaying = cw != null && cw.episode == ep.episodeNumber
                             DetailTile(ep.title, ep.stillUrl, selected, click) {
@@ -210,8 +213,8 @@ private fun DetailButton(icon: ImageVector, label: String, modifier: Modifier = 
 
 @Composable
 private fun DetailStrip(count: Int, accent: Color, focus: (Int?) -> Unit, select: (Int) -> Unit,
-                        cast: Boolean = false, content: @Composable (Int, Boolean, () -> Unit) -> Unit) {
-    var cursor by rememberSaveable { mutableIntStateOf(0) }
+                        cast: Boolean = false, start: Int = 0, content: @Composable (Int, Boolean, () -> Unit) -> Unit) {
+    var cursor by rememberSaveable { mutableIntStateOf(start) }
     val index = cursor.coerceIn(0, count - 1)
     val pacer = remember { com.example.ui.util.TvKeyPacer() }
     var focused by remember { mutableStateOf(false) }

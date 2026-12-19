@@ -73,22 +73,24 @@ internal fun ReelSearch(vm: NetflixViewModel, catalog: List<Movie>, back: () -> 
         }
     }
     LaunchedEffect(movies.size, loading) {
-        if (!loading && movies.isEmpty()) results = false
+        if (movies.isEmpty()) results = false
     }
     fun close() { if (results) results = false else back() }
     BackHandler { close() }
     Box(Modifier.fillMaxSize().reelInput(vm) { code, event ->
+        val current = position.coerceIn(0, movies.lastIndex.coerceAtLeast(0))
         when {
+            code == KEYCODE_SEARCH -> results = movie != null && !results
             code == KEYCODE_DEL -> type(query.dropLast(1))
-            code.isOk() -> if (results && movie != null) details(movie) else choose(pad)
+            code.isOk() -> if (results && movie != null) details(movies[current]) else choose(pad)
             code == KEYCODE_DPAD_LEFT -> when {
-                results && index > 0 -> position = index - 1
+                results && current > 0 -> position = current - 1
                 results -> results = false
                 pad == 40 -> genreIndex = Math.floorMod(genreIndex - 1, genres.size)
                 pad < 36 && pad % 6 != 0 || pad in 37..38 -> pad--
             }
             code == KEYCODE_DPAD_RIGHT -> when {
-                results -> position = minOf(index + 1, movies.lastIndex.coerceAtLeast(0))
+                results -> position = minOf(current + 1, movies.lastIndex.coerceAtLeast(0))
                 pad == 40 -> genreIndex = (genreIndex + 1) % genres.size
                 pad < 36 && pad % 6 != 5 || pad in 36..37 -> pad++
                 movie != null -> results = true
@@ -99,13 +101,14 @@ internal fun ReelSearch(vm: NetflixViewModel, catalog: List<Movie>, back: () -> 
                 pad == 39 -> pad = 37
                 pad >= 36 -> pad = 30 + 2 * (pad - 36)
                 pad >= 6 -> pad -= 6
-                else -> back()
+                else -> Unit // A held Up on the first letter must never exit Search.
             }
             code == KEYCODE_DPAD_DOWN -> if (!results) pad = when (pad) {
                 in 0..29 -> pad + 6
                 in 30..35 -> 36 + (pad - 30) / 2
                 in 36..38 -> 39
-                else -> 40
+                39 -> 40
+                else -> { if (movie != null) results = true; 40 }
             }
             event.unicodeChar in 32..65535 -> type(query + event.unicodeChar.toChar())
             else -> return@reelInput false
@@ -160,7 +163,11 @@ internal fun ReelSearch(vm: NetflixViewModel, catalog: List<Movie>, back: () -> 
                 36 -> "Space"
                 37 -> "Delete"
                 38 -> "Clear"
-                39 -> if (movie == null && !loading) "Clear search" else "Show results    ›"
+                39 -> when {
+                    loading -> "Searching…"
+                    movie == null -> "Clear search"
+                    else -> "Show results    ›"
+                }
                 40 -> "‹   ${genre?.name.orEmpty()}   ›"
                 else -> Letters[i].toString()
             }

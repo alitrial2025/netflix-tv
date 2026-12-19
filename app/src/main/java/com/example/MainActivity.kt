@@ -374,7 +374,7 @@ class MainActivity : ComponentActivity() {
                                     onComplete = { _ ->
                                         navController.navigate("home") {
                                             popUpTo("profileSetup") { inclusive = true }
-                                            popUpTo("profiles") { inclusive = true }
+                                            launchSingleTop = true
                                         }
                                     },
                                     onCancel = if (hasProfiles) {
@@ -409,11 +409,16 @@ class MainActivity : ComponentActivity() {
                                 if (isLoggedIn) {
                                     ProfileScreen(
                                         viewModel = viewModel,
+                                        onReturnHome = if (navController.previousBackStackEntry?.destination?.route == "home") {
+                                            { navController.popBackStack() }
+                                        } else null,
                                         onProfileSelected = { _ ->
                                             // ProfileLoadingScreen already selected and hydrated this
                                             // profile before its transition. Do not repeat that work here.
-                                            navController.navigate("home") {
-                                                popUpTo("profiles") { inclusive = true }
+                                            if (!navController.popBackStack("home", false)) {
+                                                navController.navigate("home") {
+                                                    popUpTo("profiles") { inclusive = true }
+                                                }
                                             }
                                         },
                                         onEditProfile = { profileId ->
@@ -512,7 +517,7 @@ class MainActivity : ComponentActivity() {
                                         navController.navigate("category/$categoryName")
                                     },
                                     onNavigateToProfiles = {
-                                        navController.navigate("profiles")
+                                        navController.navigate("profiles") { launchSingleTop = true }
                                     }
                                 )
                             }

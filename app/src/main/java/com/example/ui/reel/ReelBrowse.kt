@@ -55,15 +55,21 @@ internal fun ReelBrowse(vm: NetflixViewModel, shelves: List<Shelf>, selected: Mo
     var filter by rememberSaveable { mutableIntStateOf(0) }
     var cursor by rememberSaveable { mutableIntStateOf(0) }
     var zone by rememberSaveable { mutableStateOf("wall") }
-    val (title, movies) = shelves.getOrNull(filter) ?: shelves.firstOrNull() ?: return
+    if (shelves.isEmpty()) return
+    val categoryIndex = filter.coerceIn(shelves.indices)
+    val menuIndex = cursor.coerceIn(shelves.indices)
+    val (title, movies) = shelves[categoryIndex]
     if (movies.isEmpty()) return
     var slot by rememberSaveable { mutableIntStateOf(movies.indexOfFirst { it.identity == selected?.identity }.coerceAtLeast(0)) }
     val index = slot.coerceIn(0, movies.lastIndex)
     val movie = movies[index]
     val page = filmWindowStart(index, movies.size)
-    val slots = filmSlots(minOf(11, movies.size - page))
     val tone = reelAccent(movie)
-    fun applyFilter(i: Int) { filter = i; slot = 0; zone = "wall" }
+    fun applyFilter(i: Int) {
+        if (filter != i) slot = 0
+        filter = i
+        zone = "wall"
+    }
     fun openMenu() { cursor = filter.coerceIn(shelves.indices); zone = "menu" }
     fun select(i: Int) {
         if (i == index && zone == "wall") details(movie)
@@ -72,22 +78,30 @@ internal fun ReelBrowse(vm: NetflixViewModel, shelves: List<Shelf>, selected: Mo
     fun close() { if (zone == "wall") back() else zone = "wall" }
     BackHandler { close() }
     Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(lerp(tone, Night, .72f), Night),
-        androidx.compose.ui.geometry.Offset(0f, 420f), 1100f)).reelInput(vm) { code, _ ->
+        androidx.compose.ui.geometry.Offset(0f, 420f), 1100f)).reelInput(vm) { code, event ->
+        // Several remote events can be delivered before Compose redraws the grid.
+        val entries = shelves[filter.coerceIn(shelves.indices)].second
+        if (entries.isEmpty()) return@reelInput false
+        val current = slot.coerceIn(entries.indices)
+        val cursorIndex = cursor.coerceIn(shelves.indices)
         val dx = when (code) { KEYCODE_DPAD_LEFT -> -1; KEYCODE_DPAD_RIGHT -> 1; else -> 0 }
         val dy = when (code) { KEYCODE_DPAD_UP -> -1; KEYCODE_DPAD_DOWN -> 1; else -> 0 }
         when {
+            event.repeatCount > 0 && (code == KEYCODE_BOOKMARK || code == KEYCODE_MENU) -> Unit
             code == KEYCODE_SEARCH -> search()
-            code == KEYCODE_MENU -> openMenu()
-            code == KEYCODE_BOOKMARK -> { vm.cacheMovie(movie); vm.toggleMyList(movie.id) }
-            code == KEYCODE_PAGE_DOWN -> slot = minOf(index + 11, movies.lastIndex)
-            code == KEYCODE_PAGE_UP -> slot = maxOf(index - 11, 0)
+            code == KEYCODE_MENU -> if (zone == "menu") close() else openMenu()
+            code == KEYCODE_BOOKMARK -> { vm.cacheMovie(entries[current]); vm.toggleMyList(entries[current].id) }
+            code == KEYCODE_PAGE_DOWN && zone == "menu" -> cursor = (cursorIndex + 8).coerceAtMost(shelves.lastIndex)
+            code == KEYCODE_PAGE_UP && zone == "menu" -> cursor = (cursorIndex - 8).coerceAtLeast(0)
+            code == KEYCODE_PAGE_DOWN -> slot = minOf(current + 11, entries.lastIndex)
+            code == KEYCODE_PAGE_UP -> slot = maxOf(current - 11, 0)
             dx == 0 && dy == 0 && !code.isOk() -> return@reelInput false
             zone == "menu" -> when {
-                code.isOk() -> applyFilter(cursor.coerceIn(shelves.indices))
+                code.isOk() -> applyFilter(cursorIndex)
                 dx < 0 -> zone = "save"
                 dx > 0 -> zone = "wall"
-                dy < 0 && cursor == 0 -> zone = "search"
-                else -> cursor = Math.floorMod(cursor + dy, shelves.size)
+                dy < 0 && cursorIndex == 0 -> zone = "search"
+                else -> cursor = (cursorIndex + dy).coerceIn(shelves.indices)
             }
             zone == "search" -> when {
                 code.isOk() -> search()
@@ -95,20 +109,20 @@ internal fun ReelBrowse(vm: NetflixViewModel, shelves: List<Shelf>, selected: Mo
                 else -> zone = "wall"
             }
             zone == "save" -> when {
-                code.isOk() -> { vm.cacheMovie(movie); vm.toggleMyList(movie.id) }
+                code.isOk() -> { vm.cacheMovie(entries[current]); vm.toggleMyList(entries[current].id) }
                 dy < 0 -> openMenu()
                 else -> zone = "wall"
             }
-            code.isOk() -> details(movie)
-            dy < 0 && index < 3 -> zone = "search"
-            dx < 0 && index % 11 == 0 && index > 0 -> slot = index - 1
-            dx < 0 && slots[index - page].col == 0 -> openMenu()
-            dx > 0 && index == movies.lastIndex -> zone = "save"
-            else -> slot = moveFilm(index, movies.size, dx, dy)
+            code.isOk() -> details(entries[current])
+            dy < 0 && current < 3 -> zone = "search"
+            dx < 0 && current % 11 == 0 && current > 0 -> slot = current - 1
+            dx < 0 && filmSlots(minOf(11, entries.size))[current - filmWindowStart(current, entries.size)].col == 0 -> openMenu()
+            dx > 0 && current == entries.lastIndex -> zone = "save"
+            else -> slot = moveFilm(current, entries.size, dx, dy)
         }
         true
     }) {
-        SlidingShelf(filter to page, Modifier.offset(329.dp).width(600.dp).fillMaxHeight().rotate(-5f)) { (category, start) ->
+        SlidingShelf(categoryIndex to page, Modifier.offset(329.dp).width(600.dp).fillMaxHeight().rotate(-5f)) { (category, start) ->
             val entries = shelves.getOrNull(category)?.second.orEmpty()
             val cells = remember(entries.size, start) { filmSlots((entries.size - start).coerceIn(0, 11)) }
             val selected = cells.getOrNull(index - start)
@@ -140,7 +154,9 @@ internal fun ReelBrowse(vm: NetflixViewModel, shelves: List<Shelf>, selected: Mo
                     val scale = androidx.compose.animation.core.animateFloatAsState(if (active) 1.055f else 1f, label = "Film focus")
                     Box(Modifier.offset((x + 10).dp, y.dp).size(173.dp, h.dp).zIndex(if (active) 1f else 0f)
                         .graphicsLayer { scaleX = scale.value; scaleY = scale.value }.clip(shape).background(Night)
-                        .selectableTile(entry.title, active) { select(start + j) }) {
+                        .selectableTile(entry.title, active) {
+                            if (category == categoryIndex && start == page) select(start + j)
+                        }) {
                         ReelImage(entry.backdropUrl.ifBlank { entry.posterUrl }, Modifier.fillMaxSize())
                         if (!active) {
                             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(.1f), Color.Black.copy(.7f)))))
@@ -188,11 +204,11 @@ internal fun ReelBrowse(vm: NetflixViewModel, shelves: List<Shelf>, selected: Mo
         }
         Label("‹   Back to Reel", 13, Modifier.offset(42.dp, 494.dp).selectableTile("Back", false, back), Mist)
         if (zone == "menu") {
-            val first = (cursor - 4).coerceIn(0, (shelves.size - 8).coerceAtLeast(0))
-            Column(Modifier.offset(25.dp, 76.dp).size(275.dp, 406.dp).background(Night, RoundedCornerShape(14.dp)).padding(12.dp)) {
+            val first = (menuIndex - 4).coerceIn(0, (shelves.size - 8).coerceAtLeast(0))
+            Column(Modifier.offset(25.dp, 76.dp).size(275.dp, 416.dp).background(Night, RoundedCornerShape(14.dp)).padding(12.dp)) {
                 Label("Collections", 19, Modifier.padding(10.dp))
                 shelves.drop(first).take(8).forEachIndexed { j, item ->
-                    val active = cursor == first + j
+                    val active = menuIndex == first + j
                     Label(item.first, 14, Modifier.fillMaxWidth().height(43.dp)
                         .background(if (active) Color.White else Color.Transparent, RoundedCornerShape(8.dp))
                         .selectableTile(item.first, active) { applyFilter(first + j) }.padding(11.dp),

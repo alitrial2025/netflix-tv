@@ -111,22 +111,19 @@ fun EditProfileScreen(
     var newPin by remember(profileId) { mutableStateOf<String?>(null) }
     var pinRemoved by remember(profileId) { mutableStateOf(false) }
     val pin = if (pinRemoved) "" else newPin ?: initialProfile.pin.orEmpty()
-    var menuReadyAt by remember(profileId) { mutableLongStateOf(0L) }
+    var returnTo by remember(profileId) { mutableStateOf(EditProfileSubScreen.NAME_EDITOR) }
     var isSaving by remember(profileId) { mutableStateOf(false) }
     var saveError by remember(profileId) { mutableStateOf<String?>(null) }
 
     fun openSubScreen(screen: EditProfileSubScreen) {
-        if (currentSubScreen == EditProfileSubScreen.MAIN &&
-            android.os.SystemClock.uptimeMillis() >= menuReadyAt) {
+        if (currentSubScreen == EditProfileSubScreen.MAIN) {
+            returnTo = screen
             currentSubScreen = screen
         }
     }
 
     fun closeSubScreen() {
         currentSubScreen = EditProfileSubScreen.MAIN
-        // The outgoing editor is still composed during its exit animation.
-        // Ignore a held OK key until that transition finishes.
-        menuReadyAt = android.os.SystemClock.uptimeMillis() + 350L
     }
 
     // Back handling
@@ -223,6 +220,7 @@ fun EditProfileScreen(
             when (subScreen) {
                 EditProfileSubScreen.MAIN -> {
                     EditProfileMainView(
+                        returnTo = returnTo,
                         name = name,
                         language = language,
                         gameHandle = gameHandle,
@@ -365,24 +363,28 @@ fun EditProfileMainView(
     onDeleteClick: () -> Unit,
     maturity: String = if (isKid) "7+" else "18+",
     previews: Boolean = true, autoplay: Boolean = true,
-    togglePreviews: (() -> Unit)? = null, toggleNext: (() -> Unit)? = null
+    togglePreviews: (() -> Unit)? = null, toggleNext: (() -> Unit)? = null,
+    returnTo: EditProfileSubScreen = EditProfileSubScreen.NAME_EDITOR
 ) {
     val accent = if (isKid) Cream else Ice
     IdentityPage(name, avatarUrl, avatarColor, accent, 0, "Edit profile",
         listOfNotNull(if (isKid) "Kids" else null, language, maturity).joinToString("  ·  ")) {
         val first = initialControl()
+        val target = if (returnTo == EditProfileSubScreen.DELETE_CONFIRM && !canDelete)
+            EditProfileSubScreen.NAME_EDITOR else returnTo
+        fun Modifier.restore(item: EditProfileSubScreen) = if (target == item) focusRequester(first) else this
         Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            Setting("Name", name, Icons.Default.Person, Modifier.focusRequester(first), accent = accent, action = onNameClick)
+            Setting("Name", name, Icons.Default.Person, Modifier.restore(EditProfileSubScreen.NAME_EDITOR), accent = accent, action = onNameClick)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Setting("Picture", "", Icons.Default.Mood, Modifier.weight(1f), accent = accent, action = onIconClick)
-                Setting("Language", "", Icons.Default.Translate, Modifier.weight(1f), accent = accent, action = onLanguageClick)
+                Setting("Picture", "", Icons.Default.Mood, Modifier.weight(1f).restore(EditProfileSubScreen.ICON_PICKER), accent = accent, action = onIconClick)
+                Setting("Language", "", Icons.Default.Translate, Modifier.weight(1f).restore(EditProfileSubScreen.LANGUAGE_PICKER), accent = accent, action = onLanguageClick)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Setting("Kids", if (isKid) "On" else "Off", Icons.Default.ChildCare, Modifier.weight(1f), isKid, accent, onKidsToggle)
-                Setting("PIN", if (pin.isBlank()) "Off" else "On", Icons.Default.Lock, Modifier.weight(1f),
+                Setting("PIN", if (pin.isBlank()) "Off" else "On", Icons.Default.Lock, Modifier.weight(1f).restore(EditProfileSubScreen.PIN_EDITOR),
                     pin.isNotBlank(), accent, onPinClick)
             }
-            Setting("Game handle", gameHandle.ifBlank { "Add" }, Icons.Default.SportsEsports, accent = accent, action = onGameHandleClick)
+            Setting("Game handle", gameHandle.ifBlank { "Add" }, Icons.Default.SportsEsports, Modifier.restore(EditProfileSubScreen.GAME_HANDLE_EDITOR), accent = accent, action = onGameHandleClick)
             if (togglePreviews != null && toggleNext != null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Setting("Previews", if (previews) "On" else "Off", Icons.Default.Theaters, Modifier.weight(1f),
@@ -399,7 +401,7 @@ fun EditProfileMainView(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             ActionPill("Done", Modifier.width(132.dp), accent, onDoneClick)
-            if (canDelete) ActionPill("Delete Profile", color = Coral, action = onDeleteClick)
+            if (canDelete) ActionPill("Delete Profile", Modifier.restore(EditProfileSubScreen.DELETE_CONFIRM), color = Coral, action = onDeleteClick)
         }
     }
 }
