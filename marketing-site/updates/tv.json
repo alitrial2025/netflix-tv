@@ -4,19 +4,19 @@
   "packageName": "com.netflixprotv.apk",
   "available": true,
   "buildType": "release",
-  "versionCode": 29092061,
-  "versionName": "19.12.2026.1",
+  "versionCode": 29092062,
+  "versionName": "19.12.2026.2",
   "minSdk": 24,
   "targetSdk": 35,
-  "sizeBytes": 8022797,
-  "sha256": "cfaf42372aeac8f1e39de54556f21bd746f0b28ba7cbdd47fea31efb9254b474",
+  "sizeBytes": 8022788,
+  "sha256": "de6e6cfe98dccb5be5f43cae89169d289755595875c19e8746c3b7e639462295",
   "signingCertificateSha256": [
     "3cea049428d723e0fd69d7c9c00cdb35f08b3661468c1d4679a8ebefae034255"
   ],
-  "apkUrl": "/downloads/tv/29092061-cfaf42372aeac8f1.apk",
-  "releaseNotes": "A redesigned TV experience with continuous four-way Explore, smoother card transitions, and new layouts for Home, Browse, Search, profiles, setup and playback.",
+  "apkUrl": "/downloads/tv/29092062-de6e6cfe98dccb5b.apk",
+  "releaseNotes": "Featured and Profile now open in the new header. Enjoy a taller Home banner, smoother row changes and easier remote navigation across Search, Browse, details and profiles.",
   "supportsUpdateGate": true,
   "mandatory": true,
   "requiresFreshInstallFromDebug": false,
-  "publishedAt": "2026-12-19T06:07:22.392Z"
+  "publishedAt": "2026-12-19T11:58:25.338Z"
 }
