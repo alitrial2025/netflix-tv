@@ -32,10 +32,36 @@ data class TmdbItemDto(
     @Json(name = "original_language") val originalLanguage: String? = null,
     @Json(name = "origin_country") val originCountry: List<String> = emptyList(),
     @Json(name = "media_type") val mediaType: String? = null,
-    @Json(name = "genre_ids") val genreIds: List<Long> = emptyList()
+    @Json(name = "genre_ids") val genreIds: List<Long> = emptyList(),
+    @param:Json(name = "known_for") val knownFor: List<TmdbItemDto> = emptyList()
+)
+
+data class TmdbPerson(
+    val name: String = "",
+    val character: String? = null,
+    @Json(name = "profile_path") val profilePath: String? = null,
+    val job: String? = null
+)
+
+data class TmdbCredits(
+    val cast: List<TmdbPerson> = emptyList(),
+    val crew: List<TmdbPerson> = emptyList()
+)
+
+data class TmdbTitleCredits(
+    @Json(name = "created_by") val creators: List<TmdbPerson> = emptyList(),
+    val credits: TmdbCredits? = null
 )
 
 interface TmdbApiService {
+    @GET("{media}/{id}")
+    suspend fun getTitleCredits(
+        @Path("media") media: String,
+        @Path("id") id: Long,
+        @Query("api_key") apiKey: String,
+        @Query("append_to_response") include: String = "credits"
+    ): TmdbTitleCredits
+
     @GET("discover/movie")
     suspend fun discoverReleaseMovies(@retrofit2.http.QueryMap parameters: Map<String, String>): TmdbResponse
 
@@ -305,7 +331,8 @@ data class TmdbGenreDto(
 )
 
 data class TmdbImagesResponse(
-    val logos: List<TmdbLogoDto> = emptyList()
+    val logos: List<TmdbLogoDto> = emptyList(),
+    val backdrops: List<TmdbLogoDto> = emptyList()
 )
 
 data class TmdbExternalIdsDto(

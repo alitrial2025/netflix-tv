@@ -1,5 +1,6 @@
 package com.example.update
 
+import com.example.ui.reel.*
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -126,14 +127,15 @@ internal fun UpdateGateScreen(
             runCatching { primaryFocus.requestFocus() }
         }
     }
-    Box(Modifier.fillMaxSize().background(Color.Black).padding(24.dp), contentAlignment = Alignment.Center) {
+    ReelStage {
+        NightSky(Lilac, .5f, .32f, false)
         Column(
-            modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()),
+            modifier = Modifier.align(Alignment.Center).widthIn(max = 560.dp).fillMaxWidth().padding(24.dp).verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Text("NETFLIXPRO", color = Color(0xFFE50914), fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            Text("Update required", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+            Wordmark()
+            Heading("Update required", 32)
             state.release?.let {
                 Text("Version ${it.versionName} · ${"%.1f".format(it.sizeBytes / 1048576.0)} MB", color = Color.White.copy(alpha = .7f), fontSize = 14.sp)
                 if (it.notes.isNotBlank()) {
@@ -143,8 +145,8 @@ internal fun UpdateGateScreen(
             Text(state.message, color = Color.White, fontSize = 16.sp, textAlign = TextAlign.Center)
             if (state.phase == UpdatePhase.DOWNLOADING) {
                 LinearProgressIndicator(
-                    progress = state.progress, modifier = Modifier.fillMaxWidth().height(4.dp),
-                    color = Color(0xFFE50914), trackColor = Color.White.copy(alpha = .15f)
+                    progress = { state.progress }, modifier = Modifier.fillMaxWidth().height(4.dp),
+                    color = Ice, trackColor = Color.White.copy(alpha = .15f)
                 )
                 Text("${(state.progress * 100).toInt()}%", color = Color.White.copy(alpha = .7f), fontSize = 14.sp)
             } else if (isBusy || state.phase == UpdatePhase.READY) {
@@ -187,6 +189,6 @@ private fun GateButton(label: String, action: () -> Unit, requester: FocusReques
             .border(2.dp, if (focused) Color.White else Color.Transparent, shape)
             .padding(4.dp),
         shape = shape,
-        colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black)
+        colors = ButtonDefaults.buttonColors(containerColor = if (focused) Color.White else Frost, contentColor = if (focused) Night else Color.White)
     ) { Text(label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
 }

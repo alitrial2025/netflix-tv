@@ -377,6 +377,8 @@ fun SubtitleOverlay(
     }
 
     val displayText = if (currentText.isNotBlank()) currentText else exoText
+    // Reserve space for the entire title and timeline on any TV density.
+    val inset = if (showControls) androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * .56f else 40.dp
 
     Crossfade(
         targetState = displayText,
@@ -387,7 +389,7 @@ fun SubtitleOverlay(
         if (text.isNotBlank()) {
             Box(
                 modifier = Modifier
-                    .padding(bottom = if (showControls) 115.dp else 40.dp)
+                    .padding(bottom = inset)
                     .padding(horizontal = 48.dp)
                     .testTag("subtitle_overlay"),
                 contentAlignment = Alignment.Center

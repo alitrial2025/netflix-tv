@@ -5,62 +5,41 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.tv.material3.*
-import coil.compose.AsyncImage
-import android.graphics.Bitmap
 import com.example.model.Profile
 import com.example.ui.NetflixViewModel
+import com.example.ui.reel.*
 import com.example.ui.components.ProfileIcons
 import com.example.ui.theme.NetflixBlack
-import com.example.ui.theme.NetflixRed
-import com.example.ui.theme.NetflixWhite
 import kotlinx.coroutines.delay
 
-data class GenreItem(
+private data class GenreItem(
     val id: String,
-    val name: String,
-    val icon: String,
     val color: Color,
     val subtitle: String
 )
 
 private val WALKTHROUGH_GENRES = listOf(
-    GenreItem("Action", "Action & Adventure", "💥", Color(0xFFE50914), "High-octane blockbusters"),
-    GenreItem("Sci-Fi", "Sci-Fi & Cyberpunk", "🚀", Color(0xFF2B59FF), "Mind-bending futures"),
-    GenreItem("Crime", "Crime & Mystery", "🔍", Color(0xFF8B5CF6), "Gritty detectives"),
-    GenreItem("Anime", "Anime & Japanese", "⚔️", Color(0xFFF59E0B), "Shonen hits"),
-    GenreItem("Comedy", "Comedy & Sitcoms", "😂", Color(0xFF10B981), "Laugh-out-loud favorites"),
-    GenreItem("Documentary", "Documentaries", "📜", Color(0xFF3B82F6), "Real stories"),
-    GenreItem("Horror", "Horror & Thrillers", "👻", Color(0xFF991B1B), "Spine-chilling scares"),
-    GenreItem("Romance", "Romance & Drama", "❤️", Color(0xFFEC4899), "Heartfelt emotions")
+    GenreItem("Action", Color(0xFFE50914), "High-octane blockbusters"),
+    GenreItem("Sci-Fi", Color(0xFF2B59FF), "Mind-bending futures"),
+    GenreItem("Crime", Color(0xFF8B5CF6), "Gritty detectives"),
+    GenreItem("Anime", Color(0xFFF59E0B), "Shonen hits"),
+    GenreItem("Comedy", Color(0xFF10B981), "Laugh-out-loud favorites"),
+    GenreItem("Documentary", Color(0xFF3B82F6), "Real stories"),
+    GenreItem("Horror", Color(0xFF991B1B), "Spine-chilling scares"),
+    GenreItem("Romance", Color(0xFFEC4899), "Heartfelt emotions")
 )
 
 enum class WalkthroughSubScreen {
@@ -182,19 +161,20 @@ fun ProfileSetupWalkthroughScreen(
                                 onNext = { step = 2 }
                             )
                             2 -> WalkthroughStep2(
+                                name = name,
                                 isKid = isKid,
                                 language = language,
                                 maturityRating = maturityRating,
                                 pin = pin,
                                 avatarUrl = avatarUrl,
                                 avatarColor = avatarColor,
-                                onKidToggle = { 
+                                onKidToggle = {
                                     isKid = !isKid
                                     maturityRating = if (isKid) "7+" else "18+"
                                     avatarColor = if (isKid) Color(0xFFFF9D2B) else Color(0xFFE50914)
                                 },
                                 onLanguageClick = { currentSubScreen = WalkthroughSubScreen.LANGUAGE_PICKER },
-                                onMaturityClick = { 
+                                onMaturityClick = {
                                     if (!isKid) {
                                         val levels = listOf("All Ages", "7+", "13+", "16+", "18+")
                                         val idx = levels.indexOf(maturityRating)
@@ -205,11 +185,12 @@ fun ProfileSetupWalkthroughScreen(
                                 onNext = { step = 3 }
                             )
                             3 -> WalkthroughStep3(
+                                name = name,
                                 favoriteGenres = favoriteGenres,
                                 errorMessage = setupError,
                                 avatarUrl = avatarUrl,
                                 avatarColor = avatarColor,
-                                onToggleGenre = { g -> 
+                                onToggleGenre = { g ->
                                     if (favoriteGenres.contains(g)) favoriteGenres = favoriteGenres - g
                                     else favoriteGenres = favoriteGenres + g
                                 },
@@ -246,7 +227,7 @@ fun ProfileSetupWalkthroughScreen(
                         label = "Name",
                         quickSuggestions = listOf("Alex", "Home", "Cinema Fan", "Family"),
                         onDismiss = { currentSubScreen = WalkthroughSubScreen.MAIN },
-                        onSave = { 
+                        onSave = {
                             name = it
                             currentSubScreen = WalkthroughSubScreen.MAIN
                         }
@@ -269,454 +250,94 @@ fun ProfileSetupWalkthroughScreen(
 }
 
 @Composable
-fun WalkthroughRightAvatarColumn(avatarUrl: String?, avatarColor: Color) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .fillMaxHeight(),
-        contentAlignment = Alignment.Center
-    ) {
-        Box(
-            modifier = Modifier
-                .size(360.dp)
-                .drawBehind {
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                Color(0xFFE50914).copy(alpha = 0.50f),
-                                Color(0xFFE50914).copy(alpha = 0.20f),
-                                Color.Transparent
-                            ),
-                            radius = size.minDimension / 1.5f
-                        )
-                    )
-                }
-        )
-        Box(
-            modifier = Modifier
-                .size(175.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(avatarColor)
-        ) {
-            Icon(
-                imageVector = Icons.Default.Person,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(84.dp).align(Alignment.Center)
-            )
-            val ctx = androidx.compose.ui.platform.LocalContext.current
-            val density = androidx.compose.ui.platform.LocalDensity.current
-            val sizePx = remember(density) { with(density) { 175.dp.toPx().toInt().coerceAtLeast(1) } }
-            val req = remember(avatarUrl, ctx, sizePx) {
-                coil.request.ImageRequest.Builder(ctx)
-                    .data(avatarUrl)
-                    .size(sizePx, sizePx)
-                    .bitmapConfig(Bitmap.Config.RGB_565)
-                    .crossfade(false)
-                    .memoryCacheKey("walkthrough_avatar_${avatarUrl.hashCode()}")
-                    .memoryCachePolicy(coil.request.CachePolicy.ENABLED)
-                    .diskCachePolicy(coil.request.CachePolicy.ENABLED)
-                    .allowHardware(true)
-                    .build()
-            }
-            AsyncImage(
-                model = req,
-                contentDescription = "Profile Avatar",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-fun WalkthroughStep1(
-    name: String,
-    avatarUrl: String?,
-    avatarColor: Color,
-    onNameClick: () -> Unit,
-    onIconClick: () -> Unit,
-    onNext: () -> Unit
-) {
-    val initialFocusRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
-        delay(100)
-        try { initialFocusRequester.requestFocus() } catch (_: Exception) {}
-    }
-    Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(top = 40.dp, bottom = 32.dp, start = 64.dp, end = 64.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(
-            modifier = Modifier
-                .width(420.dp)
-                .fillMaxHeight(),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                Text(
-                    text = "Who will be watching?",
-                    fontSize = 32.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Step 1: Setup Profile Identity",
-                    fontSize = 15.sp,
-                    color = Color(0xFFAAAAAA)
-                )
-                Spacer(modifier = Modifier.height(32.dp))
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    EditProfileMenuButton(
-                        icon = Icons.Default.Person,
-                        label = name.ifBlank { "Profile Name" },
-                        modifier = Modifier.focusRequester(initialFocusRequester),
-                        onClick = onNameClick
-                    )
-                    EditProfileMenuButton(
-                        icon = Icons.Default.Mood,
-                        label = "Choose Icon",
-                        onClick = onIconClick
-                    )
-                }
-            }
-            Row(modifier = Modifier.fillMaxWidth().padding(top = 24.dp)) {
-                var isNextFocused by remember { mutableStateOf(false) }
-                Surface(
-                    onClick = onNext,
-                    shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(24.dp)),
-                    colors = ClickableSurfaceDefaults.colors(
-                        containerColor = Color(0xFF2A2A2A),
-                        focusedContainerColor = Color.White
-                    ),
-                    scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
-                    modifier = Modifier
-                        .height(48.dp)
-                        .onFocusChanged { isNextFocused = it.isFocused }
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .padding(horizontal = 32.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "Next: Experience",
-                            color = if (isNextFocused) Color.Black else Color.White,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
-        }
-        Box(modifier = Modifier.weight(1f)) {
-            WalkthroughRightAvatarColumn(avatarUrl, avatarColor)
-        }
-    }
-}
-
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-fun WalkthroughStep2(
-    isKid: Boolean,
-    language: String,
-    maturityRating: String,
-    pin: String,
-    avatarUrl: String?,
-    avatarColor: Color,
-    onKidToggle: () -> Unit,
-    onLanguageClick: () -> Unit,
-    onMaturityClick: () -> Unit,
-    onPinClick: () -> Unit,
-    onNext: () -> Unit
-) {
-    val initialFocusRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
-        delay(100)
-        try { initialFocusRequester.requestFocus() } catch (_: Exception) {}
-    }
-    Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(top = 40.dp, bottom = 32.dp, start = 64.dp, end = 64.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(
-            modifier = Modifier
-                .width(420.dp)
-                .fillMaxHeight(),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                Text(
-                    text = "Viewing Experience",
-                    fontSize = 32.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Step 2: Parental Controls & Language",
-                    fontSize = 15.sp,
-                    color = Color(0xFFAAAAAA)
-                )
-                Spacer(modifier = Modifier.height(32.dp))
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    EditProfileMenuButton(
-                        icon = Icons.Default.ChildCare,
-                        label = if (isKid) "Kids Experience (12 & under): ON" else "Kids Experience (12 & under): OFF",
-                        modifier = Modifier.focusRequester(initialFocusRequester),
-                        onClick = onKidToggle
-                    )
-                    EditProfileMenuButton(
-                        icon = Icons.Default.Language,
-                        label = "Language: $language",
-                        onClick = onLanguageClick
-                    )
-                    EditProfileMenuButton(
-                        icon = Icons.Default.Warning,
-                        label = if (isKid) "Maturity Rating: 7+ (Kids)" else "Maturity Rating: $maturityRating",
-                        onClick = onMaturityClick
-                    )
-                    EditProfileMenuButton(
-                        icon = Icons.Default.Lock,
-                        label = if (pin.isNotEmpty()) "PIN Lock: ON" else "PIN Lock: OFF",
-                        onClick = onPinClick
-                    )
-                }
-            }
-            Row(modifier = Modifier.fillMaxWidth().padding(top = 24.dp)) {
-                var isNextFocused by remember { mutableStateOf(false) }
-                Surface(
-                    onClick = onNext,
-                    shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(24.dp)),
-                    colors = ClickableSurfaceDefaults.colors(
-                        containerColor = Color(0xFF2A2A2A),
-                        focusedContainerColor = Color.White
-                    ),
-                    scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
-                    modifier = Modifier
-                        .height(48.dp)
-                        .onFocusChanged { isNextFocused = it.isFocused }
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .padding(horizontal = 32.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "Next: Tastes",
-                            color = if (isNextFocused) Color.Black else Color.White,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
-        }
-        Box(modifier = Modifier.weight(1f)) {
-            WalkthroughRightAvatarColumn(avatarUrl, avatarColor)
-        }
-    }
-}
-
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-fun WalkthroughStep3(
-    favoriteGenres: Set<String>,
-    errorMessage: String?,
-    avatarUrl: String?,
-    avatarColor: Color,
-    onToggleGenre: (String) -> Unit,
-    onNext: () -> Unit
-) {
-    val initialFocusRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
-        delay(100)
-        try { initialFocusRequester.requestFocus() } catch (_: Exception) {}
-    }
-    Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(top = 40.dp, bottom = 32.dp, start = 64.dp, end = 64.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(
-            modifier = Modifier
-                .width(420.dp)
-                .fillMaxHeight(),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                Text(
-                    text = "Your Tastes",
-                    fontSize = 32.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Step 3: Select favorite genres",
-                    fontSize = 15.sp,
-                    color = Color(0xFFAAAAAA)
-                )
-                Spacer(modifier = Modifier.height(32.dp))
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
-                    modifier = Modifier.fillMaxWidth().height(300.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    // Stable key + contentType so the grid can recycle items instead of
-                    // re-composing on every recomposition / scroll.
-                    items(WALKTHROUGH_GENRES, key = { it.id }, contentType = { "genre_card" }) { genre ->
-                        val isSelected = favoriteGenres.contains(genre.id)
-                        var isFocused by remember { mutableStateOf(false) }
-                        Surface(
-                            onClick = { onToggleGenre(genre.id) },
-                            shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
-                            colors = ClickableSurfaceDefaults.colors(
-                                containerColor = if (isSelected) NetflixRed.copy(alpha = 0.2f) else Color(0xFF1E1E1E),
-                                focusedContainerColor = Color.White
-                            ),
-                            border = ClickableSurfaceDefaults.border(
-                                border = Border(BorderStroke(1.dp, if (isSelected) NetflixRed else Color.Transparent)),
-                                focusedBorder = Border(BorderStroke(2.dp, Color.White))
-                            ),
-                            modifier = Modifier
-                                .height(56.dp)
-                                .onFocusChanged { isFocused = it.isFocused }
-                                .then(if (genre == WALKTHROUGH_GENRES.first()) Modifier.focusRequester(initialFocusRequester) else Modifier)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "${genre.icon} ${genre.name}",
-                                    color = if (isFocused) Color.Black else Color.White,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-            Column(modifier = Modifier.fillMaxWidth().padding(top = 24.dp)) {
-                if (errorMessage != null) {
-                    Text(errorMessage, color = NetflixRed, fontSize = 13.sp)
-                    Spacer(Modifier.height(8.dp))
-                }
-                var isNextFocused by remember { mutableStateOf(false) }
-                Surface(
-                    onClick = onNext,
-                    shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(24.dp)),
-                    colors = ClickableSurfaceDefaults.colors(
-                        containerColor = NetflixRed,
-                        focusedContainerColor = Color.White
-                    ),
-                    scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
-                    modifier = Modifier
-                        .height(48.dp)
-                        .onFocusChanged { isNextFocused = it.isFocused }
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .padding(horizontal = 32.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "Complete Setup",
-                            color = if (isNextFocused) Color.Black else Color.White,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
-        }
-        Box(modifier = Modifier.weight(1f)) {
-            WalkthroughRightAvatarColumn(avatarUrl, avatarColor)
-        }
+private fun WalkthroughStep1(name: String, avatarUrl: String?, avatarColor: Color, onNameClick: () -> Unit,
+                             onIconClick: () -> Unit, onNext: () -> Unit) {
+    IdentityPage(name, avatarUrl, avatarColor, Ice, 1, "Make it yours", "Your profile") {
+        val first = initialControl()
+        Label("Choose the name and picture you'll see on this TV.", 16, color = Mist, bold = false, lines = 2)
+        Spacer(Modifier.height(32.dp))
+        Setting("Profile name", name.ifBlank { "Add a name" }, Icons.Default.Person,
+            Modifier.fillMaxWidth().focusRequester(first), action = onNameClick)
+        Spacer(Modifier.height(10.dp))
+        Setting("Profile picture", "Choose", Icons.Default.Mood, Modifier.fillMaxWidth(), action = onIconClick)
+        Spacer(Modifier.height(38.dp))
+        ActionPill("Continue", Modifier.width(156.dp), action = onNext)
     }
 }
 
 @Composable
-fun WalkthroughStep4(name: String, avatarUrl: String?, isKid: Boolean) {
-    val infiniteTransition = rememberInfiniteTransition(label = "launch_pulse")
-    val scale by infiniteTransition.animateFloat(
-        initialValue = 0.96f,
-        targetValue = 1.05f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(850, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "avatar_pulse"
-    )
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-        modifier = Modifier.fillMaxSize()
-    ) {
-        Box(
-            modifier = Modifier
-                .scale(scale)
-                .size(136.dp)
-                .clip(RoundedCornerShape(20.dp))
-                .background(NetflixRed)
-                .border(4.dp, if (isKid) Color(0xFFFF9D2B) else NetflixRed, RoundedCornerShape(20.dp))
-        ) {
-            Icon(
-                imageVector = Icons.Default.Person,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(72.dp).align(Alignment.Center)
-            )
-            val ctx = androidx.compose.ui.platform.LocalContext.current
-            val density = androidx.compose.ui.platform.LocalDensity.current
-            val sizePx = remember(density) { with(density) { 136.dp.toPx().toInt().coerceAtLeast(1) } }
-            val req = remember(avatarUrl, ctx, sizePx) {
-                coil.request.ImageRequest.Builder(ctx)
-                    .data(avatarUrl)
-                    .size(sizePx, sizePx)
-                    .bitmapConfig(Bitmap.Config.RGB_565)
-                    .crossfade(false)
-                    .memoryCacheKey("walkthrough_launch_${avatarUrl.hashCode()}")
-                    .memoryCachePolicy(coil.request.CachePolicy.ENABLED)
-                    .diskCachePolicy(coil.request.CachePolicy.ENABLED)
-                    .allowHardware(true)
-                    .build()
-            }
-            AsyncImage(
-                model = req,
-                contentDescription = "Profile Avatar",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
+private fun WalkthroughStep2(name: String, isKid: Boolean, language: String, maturityRating: String,
+                             pin: String, avatarUrl: String?, avatarColor: Color, onKidToggle: () -> Unit,
+                             onLanguageClick: () -> Unit, onMaturityClick: () -> Unit,
+                             onPinClick: () -> Unit, onNext: () -> Unit) {
+    val accent = if (isKid) Cream else Lilac
+    IdentityPage(name, avatarUrl, avatarColor, accent, 2, "Viewing preferences",
+        listOfNotNull(if (isKid) "Kids" else null, language, maturityRating).joinToString("  ·  ")) {
+        val first = initialControl()
+        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Setting("Kids profile", if (isKid) "On" else "Off", Icons.Default.ChildCare,
+                Modifier.fillMaxWidth().focusRequester(first), isKid, accent, onKidToggle)
+            Setting("Language", language, Icons.Default.Translate, Modifier.fillMaxWidth(),
+                accent = accent, action = onLanguageClick)
+            if (!isKid) Setting("Age rating", maturityRating, Icons.Default.VerifiedUser, Modifier.fillMaxWidth(),
+                accent = accent, action = onMaturityClick)
+            else Label("Kids profiles use the family catalog.", 14, Modifier.height(48.dp)
+                .padding(top = 6.dp), Cream, false, 2)
+            Setting("Profile PIN", if (pin.isBlank()) "Add PIN" else "On", Icons.Default.Lock,
+                Modifier.fillMaxWidth(), accent = accent, action = onPinClick)
         }
-        Spacer(modifier = Modifier.height(28.dp))
-        Text(
-            text = "Launching ${name.ifBlank { if (isKid) "Kids" else "User" }}...",
-            color = NetflixWhite,
-            fontSize = 24.sp,
-            fontWeight = FontWeight.Bold
-        )
+        Spacer(Modifier.height(25.dp))
+        ActionPill("Continue", Modifier.width(156.dp), accent, onNext)
+    }
+}
+
+@Composable
+private fun WalkthroughStep3(name: String, favoriteGenres: Set<String>, errorMessage: String?,
+                             avatarUrl: String?, avatarColor: Color, onToggleGenre: (String) -> Unit,
+                             onNext: () -> Unit) {
+    val icons = listOf(Icons.Default.Bolt, Icons.Default.RocketLaunch, Icons.Default.Fingerprint,
+        Icons.Default.AutoAwesome, Icons.Default.Mood, Icons.Default.Public, Icons.Default.DarkMode, Icons.Default.Favorite)
+    var hovered by remember { mutableIntStateOf(0) }
+    val genre = WALKTHROUGH_GENRES[hovered]
+    val accent = androidx.compose.ui.graphics.lerp(genre.color, Color.White, .54f)
+    IdentityPage(name, avatarUrl, avatarColor, accent, 3, "What do you love?",
+        if (favoriteGenres.isEmpty()) "Pick your favorites" else "${favoriteGenres.size} selected") {
+        val first = initialControl()
+        Label("Choose as many genres as you like.", 15, color = Mist, bold = false)
+        Spacer(Modifier.height(16.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            repeat(4) { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    repeat(2) { col ->
+                        val i = row * 2 + col
+                        val item = WALKTHROUGH_GENRES[i]
+                        val chosen = item.id in favoriteGenres
+                        val mod = if (i == 0) Modifier.focusRequester(first) else Modifier
+                        Setting(item.id, if (chosen) "✓" else "", icons[i],
+                            mod.weight(1f).onFocusChanged { if (it.isFocused) hovered = i },
+                            chosen, androidx.compose.ui.graphics.lerp(item.color, Color.White, .5f)) { onToggleGenre(item.id) }
+                    }
+                }
+            }
+        }
+        Label(errorMessage ?: genre.subtitle, 14, Modifier.height(47.dp).padding(top = 7.dp),
+            if (errorMessage == null) Mist else Coral, false, 2)
+        ActionPill(if (favoriteGenres.isEmpty()) "Skip and finish" else "Finish setup", color = accent, action = onNext)
+    }
+}
+
+@Composable
+private fun WalkthroughStep4(name: String, avatarUrl: String?, isKid: Boolean) {
+    val display = name.ifBlank { if (isKid) "Kids" else "User" }
+    val accent = if (isKid) Cream else Ice
+    ReelStage {
+        NightSky(accent, .5f, .43f)
+        Box(Modifier.offset(379.dp, 131.dp).size(202.dp).border(3.dp, Color.White, CircleShape).padding(7.dp)) {
+            Portrait(display, avatarUrl, accent, 188)
+        }
+        Column(Modifier.offset(y = 428.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Heading("Welcome, $display", 27)
+            Kicker("Setting up your profile", accent, Modifier.padding(top = 8.dp))
+        }
     }
 }

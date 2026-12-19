@@ -16,11 +16,12 @@ class SeekPreviewLayoutTest {
         assertEquals(-1, seekPreviewIndex(emptyList(), 10_000))
     }
 
-    @Test fun outlineSlidesAtEdgesAndStripGlidesThroughTheMiddle() {
-        assertEquals(0f, seekPreviewWindowStart(0.5f, 6), 0f)
-        assertEquals(0.5f, seekPreviewWindowStart(1.5f, 6), 0f)
-        assertEquals(3f, seekPreviewWindowStart(4.5f, 6), 0f)
-        assertEquals(0f, seekPreviewWindowStart(0.5f, 2), 0f)
+    @Test fun sceneWindowIncludesBothSidesOfTravelAndStaysBounded() {
+        assertEquals(0..5, sceneWindow(0, 6))
+        assertEquals(0..1, sceneWindow(1, 2))
+        assertEquals(26..35, sceneWindow(30, 8640))
+        assertEquals(8635..8639, sceneWindow(8639, 8640))
+        assertTrue(sceneWindow(0, 0).isEmpty())
     }
 
     @Test fun spriteTileKeepsItsOriginalCoordinatesAndAspectRatio() {

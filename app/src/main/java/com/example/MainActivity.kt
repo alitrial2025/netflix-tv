@@ -476,8 +476,9 @@ class MainActivity : ComponentActivity() {
                                 popExitTransition = {
                                     fadeOut(animationSpec = tween(TvMotion.duration(110), easing = FastOutSlowInEasing))
                                 }
-                            ) {
+                            ) { homeEntry ->
                                 HomeScreen(
+                                        pageRequest = homeEntry.savedStateHandle,
                                         onWatchTogether = { showWatchTogether = true },
                                         onOpenCollectionItem = { item ->
                                             viewingOpenJob?.cancel()
@@ -624,6 +625,13 @@ class MainActivity : ComponentActivity() {
                                 if (movie != null) {
                                     DetailsScreen(
                                         movie = movie,
+                                        onHomePage = { page ->
+                                            val home = runCatching { navController.getBackStackEntry("home") }.getOrNull()
+                                            if (home != null) {
+                                                home.savedStateHandle["reelPage"] = page
+                                                navController.popBackStack("home", false)
+                                            } else navController.popBackStack()
+                                        },
                                         onBack = { navController.popBackStack() },
                                         onPlayMovie = { m, season, episode, epName ->
                                             _isWallpaperActiveState.value = false

@@ -416,7 +416,7 @@ fun ProfileAvatar(
     Box(
         modifier = modifier
             .size(size)
-            .clip(RoundedCornerShape(6.dp))
+            .clip(CircleShape)
             .background(profile.avatarColor),
         contentAlignment = Alignment.Center
     ) {
@@ -493,8 +493,9 @@ private fun HomeProfileMenu(
     }
     Column(
         Modifier.width(216.dp)
-            .shadow(12.dp, RoundedCornerShape(12.dp))
-            .background(Color(0xFF17212B), RoundedCornerShape(12.dp))
+            .shadow(12.dp, RoundedCornerShape(24.dp))
+            .background(Brush.verticalGradient(listOf(Color(0xFF193144), com.example.ui.reel.Night)), RoundedCornerShape(24.dp))
+            .border(1.dp, Color.White.copy(.18f), RoundedCornerShape(24.dp))
             .padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
@@ -557,7 +558,7 @@ private fun HomeProfileMenu(
                                 else -> false
                             }
                         },
-                    shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(8.dp)),
+                    shape = ClickableSurfaceDefaults.shape(CircleShape),
                     colors = ClickableSurfaceDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = Color.White),
                     scale = ClickableSurfaceDefaults.scale(focusedScale = 1f)
                 ) {
@@ -940,7 +941,7 @@ fun TopNavBar(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0xFF141414))
+                    .background(com.example.ui.reel.Night)
                     .clickable {
                         showHelpDialog = false
                         menuReturnTarget = profileFocusRequester
@@ -952,13 +953,13 @@ fun TopNavBar(
                     modifier = Modifier
                         .width(460.dp)
                         .clip(RoundedCornerShape(16.dp))
-                        .background(Color(0xFF1E1E24))
-                        .border(1.dp, Color(0xFF2B2B2B), RoundedCornerShape(16.dp))
+                        .background(Color(0xFF162339))
+                        .border(1.dp, com.example.ui.reel.Ice.copy(.32f), RoundedCornerShape(16.dp))
                         .padding(24.dp),
                     shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(16.dp)),
                     colors = ClickableSurfaceDefaults.colors(
-                        containerColor = Color(0xFF1E1E24),
-                        focusedContainerColor = Color(0xFF1E1E24)
+                        containerColor = Color(0xFF162339),
+                        focusedContainerColor = Color(0xFF162339)
                     ),
                     scale = ClickableSurfaceDefaults.scale(focusedScale = 1.0f)
                 ) {
@@ -984,7 +985,7 @@ fun TopNavBar(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(Color(0xFF141416), RoundedCornerShape(10.dp))
+                                .background(com.example.ui.reel.Night, RoundedCornerShape(10.dp))
                                 .padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {

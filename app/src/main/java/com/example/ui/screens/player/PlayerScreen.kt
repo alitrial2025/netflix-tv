@@ -11,10 +11,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
@@ -23,7 +19,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -789,28 +784,27 @@ fun PlayerScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    var lastFocusedControlRequester by remember { mutableStateOf<FocusRequester?>(null) }
-    LaunchedEffect(lastActivityTime, showControls, showSubtitleModal) {
-        if (showControls && !showSubtitleModal) {
+    var scrubMs by remember(movie.id, currentSeason, currentEpisode, activeStream?.url) {
+        mutableStateOf<Long?>(null)
+    }
+    var showInfo by remember { mutableStateOf(false) }
+    var subtitleTab by remember { mutableStateOf(true) }
+    val dialogOpen = showSubtitleModal || showWatchTogether || showInfo
+    LaunchedEffect(lastActivityTime, showControls, dialogOpen, scrubMs != null) {
+        if (showControls && !dialogOpen && scrubMs == null) {
             delay(4000L)
             showControls = false
         }
     }
-    LaunchedEffect(showControls) {
-        if (showControls) {
-            delay(80L)
-            val toFocus = lastFocusedControlRequester ?: playButtonRequester
-            try { toFocus.requestFocus() } catch (_: Exception) {}
-        } else {
-            try { mainPlayerRequester.requestFocus() } catch (_: Exception) {}
-        }
-    }
-
-    LaunchedEffect(showSubtitleModal) {
-        if (!showSubtitleModal && showControls) {
-            delay(60L)
-            val toFocus = lastFocusedControlRequester ?: playButtonRequester
-            try { toFocus.requestFocus() } catch (_: Exception) {}
+    LaunchedEffect(showControls, dialogOpen, currentSeason, currentEpisode) {
+        if (!dialogOpen) {
+            withFrameNanos { }
+            when {
+                !showControls -> mainPlayerRequester
+                scrubMs != null && !latestPartyGuest && exoPlayer.duration > 0 &&
+                    exoPlayer.isCurrentMediaItemSeekable -> progressRequester
+                else -> playButtonRequester
+            }.requestFocus()
         }
     }
 
@@ -823,17 +817,6 @@ fun PlayerScreen(
             delay(15_000L)
             if (exoPlayer.isPlaying) saveLatestProgress(false)
         }
-    }
-
-    LaunchedEffect(Unit) {
-        try {
-            androidx.compose.runtime.withFrameNanos { }
-            if (showControls) {
-                playButtonRequester.requestFocus()
-            } else {
-                mainPlayerRequester.requestFocus()
-            }
-        } catch (_: Exception) {}
     }
 
     val sampleParty by rememberUpdatedState<() -> Unit>({
@@ -863,28 +846,34 @@ fun PlayerScreen(
     }
     DisposableEffect(viewModel.viewing, playbackOwner) { onDispose { viewModel.viewing.clearPlayback() } }
 
-    BackHandler {
-        if (showSubtitleModal) {
-            showSubtitleModal = false
-        } else if (showControls) {
-            showControls = false
-        } else {
-            safeSaveAndExit()
+    fun dismissLayer(): Boolean {
+        when {
+            showSubtitleModal -> showSubtitleModal = false
+            showInfo -> showInfo = false
+            showWatchTogether -> showWatchTogether = false
+            scrubMs != null -> {
+                scrubMs = null
+                playButtonRequester.requestFocus()
+                userActivity()
+            }
+            showControls -> showControls = false
+            else -> return false
         }
+        return true
     }
+    BackHandler { if (!dismissLayer()) safeSaveAndExit() }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(NetflixBlack)
             .focusRequester(mainPlayerRequester)
-            .focusable()
             .onPreviewKeyEvent { keyEvent ->
                 val nativeEvent = keyEvent.nativeKeyEvent
                 if (latestPartyGuest && !showSubtitleModal && nativeEvent.keyCode in setOf(
                     KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE,
                     KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
-                    KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)) {
+                    KeyEvent.KEYCODE_MEDIA_REWIND)) {
                     showControls = true; userActivity(); return@onPreviewKeyEvent true
                 }
                 val remoteAction = remoteKeys.dispatch(
@@ -892,40 +881,17 @@ fun PlayerScreen(
                 )
                 if (remoteAction == PlayerRemoteKeys.Action.CONSUME) return@onPreviewKeyEvent true
                 if (remoteAction != PlayerRemoteKeys.Action.PASS) {
-                    val wasHidden = !showControls
-                    showControls = true
                     userActivity()
-                    if (wasHidden) {
-                        val toFocus = lastFocusedControlRequester ?: playButtonRequester
-                        try { toFocus.requestFocus() } catch (_: Exception) {}
+                    if (scrubMs != null) {
+                        scrubMs = null
+                        playButtonRequester.requestFocus()
                     }
                     when (remoteAction) {
                         PlayerRemoteKeys.Action.TOGGLE -> if (!latestPartyGuest) { isPlaying = !isPlaying }
                         PlayerRemoteKeys.Action.PLAY -> if (!latestPartyGuest) { isPlaying = true }
                         PlayerRemoteKeys.Action.PAUSE -> if (!latestPartyGuest) { isPlaying = false }
-                        PlayerRemoteKeys.Action.FORWARD -> {
-                            val safePair = try {
-                                exoPlayer.currentPosition to exoPlayer.duration
-                            } catch (_: IllegalStateException) {
-                                return@onPreviewKeyEvent true
-                            } catch (_: Exception) {
-                                return@onPreviewKeyEvent true
-                            }
-                            val maxDur = if (safePair.second > 0L && safePair.second != C.TIME_UNSET) safePair.second else Long.MAX_VALUE
-                            val newPos = (safePair.first + 10000).coerceAtMost(maxDur)
-                            val canSeek = try { exoPlayer.playbackState != Player.STATE_IDLE } catch (_: IllegalStateException) { false } catch (_: Exception) { false }
-                            if (canSeek) {
-                                try { exoPlayer.seekTo(newPos) } catch (_: IllegalStateException) {} catch (_: Exception) {}
-                            }
-                        }
-                        PlayerRemoteKeys.Action.REWIND -> {
-                            val safePos = try { exoPlayer.currentPosition } catch (_: IllegalStateException) { return@onPreviewKeyEvent true } catch (_: Exception) { return@onPreviewKeyEvent true }
-                            val newPos = (safePos - 10000).coerceAtLeast(0)
-                            val canSeek = try { exoPlayer.playbackState != Player.STATE_IDLE } catch (_: IllegalStateException) { false } catch (_: Exception) { false }
-                            if (canSeek) {
-                                try { exoPlayer.seekTo(newPos) } catch (_: IllegalStateException) {} catch (_: Exception) {}
-                            }
-                        }
+                        PlayerRemoteKeys.Action.FORWARD -> if (!latestPartyGuest) exoPlayer.seekByStep(1)
+                        PlayerRemoteKeys.Action.REWIND -> if (!latestPartyGuest) exoPlayer.seekByStep(-1)
                         PlayerRemoteKeys.Action.NEXT -> playNextEpisode()
                         else -> Unit
                     }
@@ -935,83 +901,40 @@ fun PlayerScreen(
                     val keyCode = keyEvent.nativeKeyEvent.keyCode
 
                     if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_ESCAPE) {
-                        if (showSubtitleModal) {
-                            showSubtitleModal = false
-                            return@onPreviewKeyEvent true
-                        } else if (showControls) {
-                            showControls = false
-                            try { mainPlayerRequester.requestFocus() } catch (_: Exception) {}
-                            return@onPreviewKeyEvent true
-                        }
-                        return@onPreviewKeyEvent false
+                        return@onPreviewKeyEvent dismissLayer()
                     }
+                    if (dialogOpen) return@onPreviewKeyEvent false
 
                     // Android marks a held D-pad seek key as a long press. Do not
                     // turn repeated LEFT/RIGHT (or confirm on the scrubber) into
                     // the subtitle shortcut before the scrubber receives it.
                     val subtitleShortcutLongPress = keyEvent.nativeKeyEvent.isLongPress &&
-                        lastFocusedControlRequester != progressRequester &&
+                        scrubMs == null &&
                         (keyCode == KeyEvent.KEYCODE_DPAD_CENTER ||
                             keyCode == KeyEvent.KEYCODE_ENTER ||
                             keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER)
                     if (keyCode == KeyEvent.KEYCODE_MENU || subtitleShortcutLongPress) {
+                        subtitleTab = true
                         showSubtitleModal = true
                         userActivity()
                         return@onPreviewKeyEvent true
                     }
 
-                    if (!showControls) {
-                        showControls = true
-                        lastActivityTime = System.currentTimeMillis()
-                        when (keyCode) {
-                            KeyEvent.KEYCODE_DPAD_LEFT -> {
-                                isPlaying = false
-                                lastFocusedControlRequester = progressRequester
-                                val safePos = try { exoPlayer.currentPosition } catch (_: IllegalStateException) { return@onPreviewKeyEvent true } catch (_: Exception) { return@onPreviewKeyEvent true }
-                                val newPos = (safePos - 10000).coerceAtLeast(0)
-                                val canSeek = try { exoPlayer.playbackState != Player.STATE_IDLE } catch (_: IllegalStateException) { false } catch (_: Exception) { false }
-                                if (canSeek) {
-                                    try { exoPlayer.seekTo(newPos) } catch (_: IllegalStateException) {} catch (_: Exception) {}
-                                }
-                                try { progressRequester.requestFocus() } catch (_: Exception) {}
-                            }
-                            KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                                isPlaying = false
-                                lastFocusedControlRequester = progressRequester
-                                val safePair = try {
-                                    exoPlayer.currentPosition to exoPlayer.duration
-                                } catch (_: IllegalStateException) {
-                                    return@onPreviewKeyEvent true
-                                } catch (_: Exception) {
-                                    return@onPreviewKeyEvent true
-                                }
-                                val maxDur = if (safePair.second > 0L && safePair.second != C.TIME_UNSET) safePair.second else Long.MAX_VALUE
-                                val newPos = (safePair.first + 10000).coerceAtMost(maxDur)
-                                val canSeek = try { exoPlayer.playbackState != Player.STATE_IDLE } catch (_: IllegalStateException) { false } catch (_: Exception) { false }
-                                if (canSeek) {
-                                    try { exoPlayer.seekTo(newPos) } catch (_: IllegalStateException) {} catch (_: Exception) {}
-                                }
-                                try { progressRequester.requestFocus() } catch (_: Exception) {}
-                            }
-                            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
-                                val toFocus = lastFocusedControlRequester ?: playButtonRequester
-                                try { toFocus.requestFocus() } catch (_: Exception) {}
-                            }
-                            else -> {
-                                val toFocus = lastFocusedControlRequester ?: playButtonRequester
-                                try { toFocus.requestFocus() } catch (_: Exception) {}
-                            }
+                    val hidden = !showControls
+                    userActivity()
+                    if (hidden && !latestPartyGuest && exoPlayer.duration > 0 && exoPlayer.isCurrentMediaItemSeekable) {
+                        val step = when (keyCode) {
+                            KeyEvent.KEYCODE_DPAD_LEFT -> -1
+                            KeyEvent.KEYCODE_DPAD_RIGHT -> 1
+                            KeyEvent.KEYCODE_DPAD_UP -> 0
+                            else -> null
                         }
-                        return@onPreviewKeyEvent true
-                    } else {
-                        userActivity()
+                        if (step != null) scrubMs = seekTarget(exoPlayer.currentPosition, step, exoPlayer.duration)
                     }
-
-                    false
-                } else {
-                    false
-                }
+                    hidden
+                } else false
             }
+            .focusable()
             .pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) {
@@ -1078,129 +1001,36 @@ fun PlayerScreen(
 
         AnimatedVisibility(
             visible = showControls,
-            enter = fadeIn(animationSpec = tween(200, easing = FastOutSlowInEasing)),
-            exit = fadeOut(animationSpec = tween(200, easing = FastOutSlowInEasing))
+            enter = fadeIn(tween(170)),
+            exit = fadeOut(tween(170))
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color.Black.copy(alpha = 0.82f),
-                                Color.Black.copy(alpha = 0.45f),
-                                Color.Black.copy(alpha = 0.90f)
-                            )
-                        )
-                    )
-            )
-        }
-
-        AnimatedVisibility(
-            visible = showControls,
-            enter = slideInVertically(
-                initialOffsetY = { -it },
-                animationSpec = tween(200, easing = FastOutSlowInEasing)
-            ) + fadeIn(animationSpec = tween(200, easing = FastOutSlowInEasing)),
-            exit = slideOutVertically(
-                targetOffsetY = { -it },
-                animationSpec = tween(200, easing = FastOutSlowInEasing)
-            ) + fadeOut(animationSpec = tween(200, easing = FastOutSlowInEasing)),
-            modifier = Modifier.align(Alignment.TopCenter)
-        ) {
-            PlayerTopBar(
-                movie = movie,
-                currentSeason = currentSeason,
-                currentEpisode = currentEpisode,
-                currentEpisodeName = currentEpisodeName,
-                logoUrl = logoUrl,
-                isLoggedIn = isLoggedIn,
-                isTvShow = isTvShow && !isTrailerPlayback,
-                hasNextEpisode = verifiedNextTarget != null && !isTrailerPlayback,
-                isTrailerPlayback = isTrailerPlayback,
-                onBack = { safeSaveAndExit() },
-                onWatchTogether = { showWatchTogether = true },
-                onReplay10 = onReplay10@{
-                    if (latestPartyGuest) return@onReplay10
-                    userActivity()
-                    val safePos = try { exoPlayer.currentPosition } catch (_: IllegalStateException) { return@onReplay10 } catch (_: Exception) { return@onReplay10 }
-                    val newPos = (safePos - 10000).coerceAtLeast(0)
-                    val canSeek = try { exoPlayer.playbackState != Player.STATE_IDLE } catch (_: IllegalStateException) { false } catch (_: Exception) { false }
-                    if (canSeek) {
-                        try { exoPlayer.seekTo(newPos) } catch (_: IllegalStateException) {} catch (_: Exception) {}
+            val tracks = remember(playerTracks) { audioTracks(playerTracks) }
+            val captions = remember(activeStream, selectedSubLang) {
+                resolveSelectedSubtitleOption(availableSubtitleOptions(activeStream?.captions), selectedSubLang) ?: "Off"
+            }
+            ReelPlayerControls(
+                exo = exoPlayer, movie = movie, vm = viewModel, logo = logoUrl,
+                episode = if (isTvShow) "S$currentSeason E$currentEpisode   $currentEpisodeName" else "",
+                next = verifiedNextTarget?.takeIf { isTvShow }?.let { "S${it.first} E${it.second}" },
+                trailer = isTrailerPlayback, playing = isPlaying, guest = partyGuest,
+                audio = tracks.firstOrNull { it.isSelected }?.label ?: "Default", captions = captions,
+                activeStream = activeStream, cues = thumbnailCues, playFocus = playButtonRequester,
+                seekFocus = progressRequester, cursor = scrubMs,
+                onCursor = { scrubMs = it },
+                onPlay = { if (!latestPartyGuest) isPlaying = !isPlaying },
+                onCommit = { target ->
+                    if (!latestPartyGuest && exoPlayer.isCurrentMediaItemSeekable && exoPlayer.duration > 0) {
+                        exoPlayer.seekTo(target.coerceIn(0L, exoPlayer.duration))
+                        isPlaying = true
                     }
+                    scrubMs = null
+                    userActivity()
                 },
-                onNextEpisode = {
-                    userActivity()
-                    playNextEpisode()
-                }
-            )
-        }
-
-        AnimatedVisibility(
-            visible = showControls && !isPlaying,
-            enter = slideInHorizontally(
-                initialOffsetX = { -it / 3 },
-                animationSpec = tween(200, easing = FastOutSlowInEasing)
-            ) + fadeIn(animationSpec = tween(200, easing = FastOutSlowInEasing)),
-            exit = slideOutHorizontally(
-                targetOffsetX = { -it / 3 },
-                animationSpec = tween(200, easing = FastOutSlowInEasing)
-            ) + fadeOut(animationSpec = tween(200, easing = FastOutSlowInEasing)),
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .padding(start = 56.dp, top = 20.dp)
-        ) {
-            PlayerPauseInfoCard(
-                movie = movie,
-                currentSeason = currentSeason,
-                currentEpisode = currentEpisode,
-                currentEpisodeName = currentEpisodeName,
-                logoUrl = logoUrl,
-                onUserActivity = { userActivity() }
-            )
-        }
-
-        AnimatedVisibility(
-            visible = showControls,
-            enter = slideInVertically(
-                initialOffsetY = { it },
-                animationSpec = tween(200, easing = FastOutSlowInEasing)
-            ) + fadeIn(animationSpec = tween(200, easing = FastOutSlowInEasing)),
-            exit = slideOutVertically(
-                targetOffsetY = { it },
-                animationSpec = tween(200, easing = FastOutSlowInEasing)
-            ) + fadeOut(animationSpec = tween(200, easing = FastOutSlowInEasing)),
-            modifier = Modifier.align(Alignment.BottomCenter)
-        ) {
-            PlayerBottomControls(
-                exoPlayer = exoPlayer,
-                isPlaying = isPlaying,
-                activeStream = activeStream,
-                thumbnailCues = thumbnailCues,
-                movie = movie,
-                currentSeason = currentSeason,
-                currentEpisode = currentEpisode,
-                isTvShow = isTvShow,
-                selectedSubLang = selectedSubLang,
-
-                playButtonRequester = playButtonRequester,
-                progressRequester = progressRequester,
-                partyGuest = partyGuest,
-                onTogglePlay = {
-                    userActivity()
-                    if (!latestPartyGuest) isPlaying = !isPlaying
-                },
-                onUserActivity = { userActivity() },
-                onTrackFocus = { requester -> lastFocusedControlRequester = requester },
-                onSelectSubtitle = { lang ->
-                    userActivity()
-                    viewModel.setSelectedSubtitleLanguage(lang)
-                },
-                onOpenSubtitleSettings = {
-                    userActivity()
-                    showSubtitleModal = true
-                }
+                onNext = { playNextEpisode() },
+                onLanguages = { subtitleTab = it; showSubtitleModal = true },
+                onBack = { safeSaveAndExit() },
+                onParty = if (isLoggedIn && !isTrailerPlayback) ({ showWatchTogether = true }) else null,
+                onInfo = { showInfo = true }
             )
         }
 
@@ -1251,6 +1081,7 @@ fun PlayerScreen(
 
         if (showSubtitleModal) {
             AudioSubtitlesModal(
+                initialSubtitles = subtitleTab,
                 subtitleOffsetMs = subtitleOffsetMs,
                 onSetSubtitleOffset = viewModel::setSubtitleOffset,
                 exoPlayer = exoPlayer,
@@ -1266,7 +1097,16 @@ fun PlayerScreen(
             )
         }
 
-        if (!selectedSubLang.equals("Off", ignoreCase = true)) {
+        if (showInfo) {
+            androidx.compose.ui.window.Dialog(onDismissRequest = { showInfo = false },
+                properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+                Box(Modifier.background(Color.Black.copy(.92f)).padding(28.dp)) {
+                    PlayerPauseInfoCard(movie, currentSeason, currentEpisode, currentEpisodeName, logoUrl, ::userActivity)
+                }
+            }
+        }
+
+        if (!dialogOpen && scrubMs == null && !selectedSubLang.equals("Off", ignoreCase = true)) {
             SubtitleOverlay(
                 exoPlayer = exoPlayer,
                 cues = currentSubtitleCues,

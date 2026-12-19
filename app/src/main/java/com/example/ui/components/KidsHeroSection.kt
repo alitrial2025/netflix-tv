@@ -116,6 +116,7 @@ fun KidsHeroSection(
         }
     }
 
+    val position = com.example.ui.reel.reelPosition(focusedIndex)
     val heroLogo = activeMovie.logoUrl?.takeIf { it.isNotBlank() }
         ?: resolvedLogos["${activeMovie.catalogMediaKind()}:${activeMovie.id}"]
         ?: viewModel?.getCachedLogo(activeMovie.id)
@@ -144,14 +145,21 @@ fun KidsHeroSection(
             effectiveMovies.forEachIndexed { index, movie ->
                 key(movie.catalogMediaKind(), movie.id) {
                     val isFocused = stageFocused && focusedIndex == index
-                    val scale = animateFloatAsState(if (isFocused) 1.035f else 1f,
+                    val scale = animateFloatAsState(if (isFocused) 1.065f else 1f,
                         tween(TvMotion.duration(180), easing = FastOutSlowInEasing), label = "kidsTitleFocus")
                     val key = "${movie.catalogMediaKind()}:${movie.id}"
                     val character = characterCatalog.urlFor(movie) ?: resolvedCharacters[key]
                     val logo = movie.logoUrl?.takeIf { it.isNotBlank() } ?: resolvedLogos[key]
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(Modifier.width(cardWidth).height(cardHeight + characterHeight - 10.dp)
-                            .graphicsLayer { scaleX = scale.value; scaleY = scale.value }) {
+                            .graphicsLayer {
+                                val distance = (index - position.value).coerceIn(-3f, 3f)
+                                val lift = (1f - kotlin.math.abs(distance) / 3f).coerceIn(0f, 1f)
+                                translationY = -9.dp.toPx() * lift
+                                rotationZ = 1.2f * distance
+                                scaleX = scale.value
+                                scaleY = scale.value
+                            }) {
                             // This slot accepts a genuine transparent cutout. A poster is never
                             // substituted for a character, and alpha is kept in its decode.
                             if (character != null) {
@@ -197,12 +205,12 @@ fun KidsHeroSection(
                                             else -> false
                                         }
                                     },
-                                shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(8.dp)),
+                                shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(15.dp)),
                                 colors = ClickableSurfaceDefaults.colors(containerColor = Color(0xFF172232),
                                     focusedContainerColor = Color(0xFF172232)),
                                 border = ClickableSurfaceDefaults.border(
                                     border = Border(BorderStroke(1.dp, Color.White.copy(alpha = 0.20f))),
-                                    focusedBorder = Border(BorderStroke(2.5.dp, Color.White))),
+                                    focusedBorder = Border(BorderStroke(3.dp, com.example.ui.reel.Ice))),
                                 scale = ClickableSurfaceDefaults.scale(focusedScale = 1f)
                             ) {
                                 val artwork = movie.backdropUrl.ifBlank { movie.posterUrl }

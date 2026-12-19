@@ -37,7 +37,7 @@ class SeekFilmstripAnimationTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
     @OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)
-    @Test fun ringMovesThroughIntermediatePositionsAndEndsOnTheNextFrame() {
+    @Test fun framesGlideBeneathStationaryRingAndLandOnTheNextScene() {
         val sprite = File(rule.activity.cacheDir, "seek-preview-test.png")
         val bitmap = Bitmap.createBitmap(960, 90, Bitmap.Config.ARGB_8888)
         val colors = intArrayOf(0xffb03030.toInt(), 0xff308050.toInt(), 0xff3060b0.toInt(), 0xffc09030.toInt(), 0xff8050b0.toInt(), 0xff309090.toInt())
@@ -53,16 +53,20 @@ class SeekFilmstripAnimationTest {
             }
         }
         rule.mainClock.advanceTimeBy(32)
-        val initial = rule.onNodeWithTag("seek_thumbnail_ring").fetchSemanticsNode().boundsInRoot
+        fun bounds(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        val initial = bounds("seek_thumbnail_ring")
+        val incoming = bounds("seek_frame_1")
         rule.runOnUiThread { time.longValue = 10_000L }
         rule.mainClock.advanceTimeBy(80)
-        val middle = rule.onNodeWithTag("seek_thumbnail_ring").fetchSemanticsNode().boundsInRoot
-        rule.mainClock.advanceTimeBy(200)
-        val end = rule.onNodeWithTag("seek_thumbnail_ring").fetchSemanticsNode().boundsInRoot
-        assertTrue(middle.left > initial.left)
-        assertTrue(middle.left < end.left)
-        assertEquals(208f, end.left - initial.left, 1f)
-        assertEquals(initial.width, end.width, 0f)
+        val middle = bounds("seek_frame_1")
+        assertEquals(initial, bounds("seek_thumbnail_ring"))
+        rule.mainClock.advanceTimeBy(600)
+        val end = bounds("seek_frame_1")
+        assertEquals(initial, bounds("seek_thumbnail_ring"))
+        assertTrue(middle.center.x < incoming.center.x)
+        assertTrue(middle.center.x > end.center.x)
+        assertTrue(middle.width > incoming.width && middle.width < end.width)
+        assertEquals(initial.center.x, end.center.x, 1f)
         rule.waitUntil(5_000L) {
             ShadowLooper.idleMainLooper()
             rule.mainClock.advanceTimeByFrame()
@@ -77,9 +81,9 @@ class SeekFilmstripAnimationTest {
             roborazziOptions = RoborazziOptions(taskType = RoborazziTaskType.Record))
         assertTrue("The current run must produce the preview image", screenshot.isFile)
         val pixels = requireNotNull(BitmapFactory.decodeFile(screenshot.path))
-        assertEquals(colors[0], pixels.getPixel(272, 270))
+        assertEquals(0xff9b2a2a.toInt(), pixels.getPixel(311, 270))  // 88% opacity on black
         assertEquals(colors[1], pixels.getPixel(480, 270))
-        assertEquals(colors[2], pixels.getPixel(688, 270))
+        assertEquals(0xff2a549b.toInt(), pixels.getPixel(649, 270))
         pixels.recycle()
     }
 }

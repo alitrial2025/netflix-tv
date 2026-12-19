@@ -1,24 +1,10 @@
 package com.example.ui.screens.player
 
 import android.view.KeyEvent
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -26,22 +12,22 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.focus.*
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.*
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.tv.material3.Border
@@ -53,186 +39,193 @@ import coil.compose.AsyncImage
 import com.example.data.NetMirrorStream
 import com.example.data.SeekFrameExtractor
 import com.example.model.Movie
+import com.example.ui.NetflixViewModel
+import com.example.ui.reel.*
 import com.example.ui.screens.SpriteThumbnail
 import com.example.ui.screens.ThumbnailCue
-import com.example.ui.theme.NetflixRed
-import com.example.ui.util.TvMotion
+import com.example.ui.util.TvKeyPacer
 import kotlinx.coroutines.delay
-import kotlin.math.floor
-import kotlin.math.roundToInt
+import kotlin.math.*
+
+internal fun seekTarget(position: Long, steps: Int, duration: Long): Long =
+    (position + steps * 10_000L).coerceIn(0L, duration.coerceAtLeast(0))
+
+internal fun Player.seekByStep(step: Int) {
+    if (playbackState != Player.STATE_IDLE && isCurrentMediaItemSeekable) {
+        seekTo(seekTarget(currentPosition, step, duration.takeIf { it > 0 } ?: Long.MAX_VALUE))
+    }
+}
 
 @Composable
-fun PlayerTopBar(
-    movie: Movie,
-    currentSeason: Int,
-    currentEpisode: Int,
-    currentEpisodeName: String,
-    logoUrl: String?,
-    isLoggedIn: Boolean,
-    isTvShow: Boolean,
-    isTrailerPlayback: Boolean = false,
-    onBack: () -> Unit,
-    onReplay10: () -> Unit,
-    onNextEpisode: () -> Unit,
-    hasNextEpisode: Boolean = isTvShow,
-    onWatchTogether: () -> Unit = {}
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 40.dp, vertical = 28.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.Top
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // Back Arrow Button
-                var isBackFocused by remember { mutableStateOf(false) }
-                Surface(
-                    onClick = onBack,
-                    modifier = Modifier.onFocusChanged { isBackFocused = it.isFocused },
-                    shape = ClickableSurfaceDefaults.shape(CircleShape),
-                    border = ClickableSurfaceDefaults.border(
-                        border = Border(BorderStroke(1.5.dp, Color.White.copy(alpha = 0.35f))),
-                        focusedBorder = Border(BorderStroke(2.5.dp, Color.White))
-                    ),
-                    colors = ClickableSurfaceDefaults.colors(
-                        containerColor = Color.Black.copy(alpha = 0.55f),
-                        focusedContainerColor = Color.White,
-                        focusedContentColor = Color.Black
-                    ),
-                    scale = ClickableSurfaceDefaults.scale(focusedScale = 1.15f)
-                ) {
-                    Box(modifier = Modifier.padding(11.dp), contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Default.ArrowBack,
-                            contentDescription = "Back",
-                            tint = if (isBackFocused) Color.Black else Color.White,
-                            modifier = Modifier.size(26.dp)
-                        )
-                    }
-                }
+private fun Modifier.playerButton(title: String, enabled: Boolean = true, click: () -> Unit): Modifier {
+    if (!enabled) return this
+    return selectableTile(title, false, click).onKeyEvent {
+        val e = it.nativeKeyEvent
+        if (!e.keyCode.isOk() && e.keyCode != KeyEvent.KEYCODE_SPACE) return@onKeyEvent false
+        if (e.action == KeyEvent.ACTION_UP && !e.isCanceled) click()
+        true
+    }.focusable()
+}
 
-                // Replay 10s Button
-                var isReplayFocused by remember { mutableStateOf(false) }
-                Surface(
-                    onClick = onReplay10,
-                    modifier = Modifier.onFocusChanged { isReplayFocused = it.isFocused },
-                    shape = ClickableSurfaceDefaults.shape(CircleShape),
-                    border = ClickableSurfaceDefaults.border(
-                        border = Border(BorderStroke(1.5.dp, Color.White.copy(alpha = 0.35f))),
-                        focusedBorder = Border(BorderStroke(2.5.dp, Color.White))
-                    ),
-                    colors = ClickableSurfaceDefaults.colors(
-                        containerColor = Color.Black.copy(alpha = 0.55f),
-                        focusedContainerColor = Color.White,
-                        focusedContentColor = Color.Black
-                    ),
-                    scale = ClickableSurfaceDefaults.scale(focusedScale = 1.15f)
-                ) {
-                    Box(modifier = Modifier.padding(11.dp), contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Default.Replay10,
-                            contentDescription = "Replay 10s",
-                            tint = if (isReplayFocused) Color.Black else Color.White,
-                            modifier = Modifier.size(26.dp)
-                        )
-                    }
-                }
-
-                // Next Episode Button (for TV Shows)
-                if (hasNextEpisode) {
-                    var isNextEpFocused by remember { mutableStateOf(false) }
-                    Surface(
-                        onClick = onNextEpisode,
-                        modifier = Modifier.onFocusChanged { isNextEpFocused = it.isFocused },
-                        shape = ClickableSurfaceDefaults.shape(CircleShape),
-                        border = ClickableSurfaceDefaults.border(
-                            border = Border(BorderStroke(1.5.dp, Color.White.copy(alpha = 0.35f))),
-                            focusedBorder = Border(BorderStroke(2.5.dp, Color.White))
-                        ),
-                        colors = ClickableSurfaceDefaults.colors(
-                            containerColor = Color.Black.copy(alpha = 0.55f),
-                            focusedContainerColor = Color.White,
-                            focusedContentColor = Color.Black
-                        ),
-                        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.15f)
-                    ) {
-                        Box(modifier = Modifier.padding(11.dp), contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Default.SkipNext,
-                                contentDescription = "Next Episode",
-                                tint = if (isNextEpFocused) Color.Black else Color.White,
-                                modifier = Modifier.size(26.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            Text(
-                text = "OPTIONS",
-                color = Color.White.copy(alpha = 0.7f),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.2.sp,
-                modifier = Modifier.padding(start = 12.dp)
-            )
-        }
-
-        // Top Right Title Header
-        Column(horizontalAlignment = Alignment.End) {
-            Surface(onClick = onWatchTogether,
-                shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(24.dp)),
-                colors = ClickableSurfaceDefaults.colors(containerColor = Color.Black.copy(alpha = .55f), focusedContainerColor = Color.White, focusedContentColor = Color.Black)) {
-                Text("Watch together", modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp), fontSize = 14.sp)
-            }
-            Spacer(Modifier.height(8.dp))
-            if (!logoUrl.isNullOrBlank()) {
-                val ctx = LocalContext.current
-                val density = LocalDensity.current
-                val logoW = with(density) { 180.dp.roundToPx() }
-                val logoH = with(density) { 38.dp.roundToPx() }
-                val imageRequest = remember(logoUrl, logoW, logoH) {
-                    buildPlayerImageRequest(
-                        context = ctx,
-                        url = logoUrl,
-                        widthPx = logoW,
-                        heightPx = logoH,
-                        memoryCacheKey = "player_topbar_logo_$logoUrl",
-                        artworkKind = com.example.ui.util.TvArtworkKind.LOGO
-                    )
-                }
-                AsyncImage(
-                    model = imageRequest,
-                    contentDescription = movie.title,
-                    modifier = Modifier
-                        .heightIn(max = 38.dp)
-                        .widthIn(max = 180.dp),
-                    contentScale = ContentScale.Fit,
-                    alignment = Alignment.CenterEnd
-                )
-            } else {
-                Text(
-                    text = movie.title,
-                    color = Color.White,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-            Text(
-                text = if (isTrailerPlayback) "Official Trailer" else if (isTvShow) "S$currentSeason: E$currentEpisode" + (if (currentEpisodeName.isNotBlank()) " \"$currentEpisodeName\"" else "") else movie.year,
-                color = Color.White.copy(alpha = 0.8f),
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium
-            )
+@Composable
+private fun Transport(icon: ImageVector, title: String, modifier: Modifier, value: String? = null,
+                      primary: Boolean = false, enabled: Boolean = true, click: () -> Unit) {
+    var active by remember { mutableStateOf(false) }
+    val focus = animateFloatAsState(if (active) 1f else 0f, tween(125), label = "Transport focus")
+    val ink = if (active) Night else Color.White
+    val diameter = if (primary) 56 else 48
+    Row(modifier.height(diameter.dp).graphicsLayer {
+        scaleX = 1f + focus.value * .055f
+        scaleY = scaleX
+        alpha = if (enabled) 1f else .64f
+    }.clip(CircleShape).background(when {
+        active -> Color.White
+        primary -> Color.White.copy(.18f)
+        else -> Color.Transparent
+    }).onFocusChanged { active = it.isFocused }.playerButton(title, enabled, click)
+        .padding(horizontal = if (value != null) 12.dp else 0.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+        Icon(icon, title, Modifier.size(if (primary) 34.dp else if (value != null) 23.dp else 31.dp), ink)
+        if (value != null) Column(Modifier.padding(start = 9.dp).widthIn(max = 85.dp)) {
+            Label(title, 11, color = ink.copy(.78f))
+            Label(value, 14, color = ink)
         }
     }
 }
 
+@Composable
+internal fun ReelPlayerControls(
+    exo: ExoPlayer, movie: Movie, vm: NetflixViewModel, logo: String?,
+    episode: String, next: String?, trailer: Boolean, playing: Boolean, guest: Boolean,
+    audio: String, captions: String, activeStream: NetMirrorStream?, cues: List<ThumbnailCue>,
+    playFocus: FocusRequester, seekFocus: FocusRequester, cursor: Long?, onCursor: (Long?) -> Unit,
+    onPlay: () -> Unit, onCommit: (Long) -> Unit, onNext: () -> Unit,
+    onLanguages: (Boolean) -> Unit, onBack: () -> Unit, onParty: (() -> Unit)?, onInfo: () -> Unit
+) {
+    val tint = when (movie.id) {
+        "335984" -> Color(0xFF60F4FF)
+        "66732" -> Color(0xFFFF6154)
+        else -> lerp(reelAccent(movie), Color.White, .38f)
+    }
+    val info = remember { FocusRequester() }
+    val pacer = remember { TvKeyPacer() }
+    val seeking = cursor != null
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(60_000 - now % 60_000)
+            now = System.currentTimeMillis()
+        }
+    }
+    val context = LocalContext.current
+    val clock = remember(context) { android.text.format.DateFormat.getTimeFormat(context) }
+    var seekable by remember(exo) { mutableStateOf(exo.duration > 0 && exo.isCurrentMediaItemSeekable) }
+    DisposableEffect(exo) {
+        val listener = object : Player.Listener {
+            override fun onEvents(player: Player, events: Player.Events) {
+                seekable = player.duration > 0 && player.isCurrentMediaItemSeekable
+            }
+        }
+        exo.addListener(listener)
+        onDispose { exo.removeListener(listener) }
+    }
+    val canSeek = !guest && seekable
+    LaunchedEffect(canSeek) {
+        if (!canSeek && cursor != null) {
+            onCursor(null)
+            playFocus.requestFocus()
+        }
+    }
+    val aboveBar = if (canSeek) seekFocus else info
+    ReelStage(background = Color.Transparent) {
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+            0f to Night.copy(.70f), .21f to Night.copy(.06f), .34f to Color.Transparent,
+            .53f to Night.copy(if (seeking) .65f else .34f), .76f to Night.copy(.88f), 1f to Night.copy(.98f))))
+        Row(Modifier.offset(34.dp, 20.dp).size(892.dp, 50.dp).focusProperties { down = aboveBar }.focusGroup(),
+            verticalAlignment = Alignment.CenterVertically) {
+            Transport(Icons.Default.ChevronLeft, "Back", Modifier.width(48.dp), click = onBack)
+            Spacer(Modifier.width(10.dp))
+            Wordmark()
+            Spacer(Modifier.weight(1f))
+            Transport(Icons.Default.Info, "Information", Modifier.width(48.dp).focusRequester(info), click = onInfo)
+            if (onParty != null) {
+                var active by remember { mutableStateOf(false) }
+                val color = if (active) Night else Color.White
+                Row(Modifier.clip(CircleShape).background(if (active) Color.White else Color.Transparent)
+                    .onFocusChanged { active = it.isFocused }.playerButton("Watch Together", click = onParty).padding(14.dp, 9.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.PeopleOutline, null, Modifier.size(21.dp), color)
+                    Label("Watch Together", 13, Modifier.padding(start = 8.dp), color)
+                }
+            }
+            Spacer(Modifier.padding(horizontal = 14.dp).size(1.dp, 17.dp).background(Frost))
+            Label(clock.format(java.util.Date(now)), 14, Modifier.padding(end = 10.dp))
+        }
+        if (!seeking) {
+            TitleArt(movie, vm, Modifier.offset(45.dp, 250.dp)
+                .size(if (episode.isEmpty()) 212.dp else 170.dp, if (episode.isEmpty()) 98.dp else 66.dp), known = logo)
+            if (episode.isNotEmpty()) Label(episode, 14, Modifier.offset(46.dp, 327.dp).width(360.dp))
+            if (trailer) Label("TRAILER", 12, Modifier.offset(46.dp, 224.dp), tint)
+        }
+        Timeline(exo, cursor, now, tint, cues, activeStream)
+        val seekButton = Modifier.focusRequester(seekFocus).focusProperties {
+            down = playFocus
+            up = info
+            canFocus = canSeek
+        }.onFocusChanged {
+            if (it.isFocused && cursor == null) onCursor(exo.currentPosition.coerceAtLeast(0))
+            if (!it.isFocused && cursor != null) onCursor(null)
+        }.onPreviewKeyEvent {
+            val event = it.nativeKeyEvent
+            val code = event.keyCode
+            val step = when (code) {
+                KeyEvent.KEYCODE_DPAD_LEFT -> -1
+                KeyEvent.KEYCODE_DPAD_RIGHT -> 1
+                else -> return@onPreviewKeyEvent false
+            }
+            if (event.action == KeyEvent.ACTION_DOWN && pacer.accept(code, repeatCount = event.repeatCount)) {
+                onCursor(seekTarget(cursor ?: exo.currentPosition, step, exo.duration))
+            }
+            true
+        }.playerButton(if (seeking) "Play here" else "Scenes", canSeek) {
+            if (cursor == null) seekFocus.requestFocus()
+            else {
+                onCommit(cursor)
+                playFocus.requestFocus()
+            }
+        }
+        if (canSeek) {
+            // Keep the same focus target mounted while the filmstrip unfolds.
+            Box(Modifier.zIndex(1f).offset(if (seeking) 409.dp else 421.dp, if (seeking) 456.dp else 318.dp)
+                .size(if (seeking) 142.dp else 118.dp, 44.dp).clip(CircleShape)
+                .background(if (seeking) Color.White else Color.Transparent).then(seekButton),
+                contentAlignment = Alignment.Center) {
+                if (seeking) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.PlayArrow, null, Modifier.size(21.dp), Night)
+                    Label("Play here", 15, Modifier.padding(start = 5.dp), Night)
+                } else Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Default.KeyboardArrowUp, null, Modifier.size(20.dp), Color.White)
+                    Label("Scenes", 13)
+                }
+            }
+        }
+        Box(Modifier.offset(y = 439.dp).fillMaxWidth().height(60.dp)
+            .graphicsLayer { alpha = if (seeking) 0f else 1f }
+            .focusProperties { this.up = aboveBar }.focusGroup()) {
+            Transport(Icons.Default.GraphicEq, "Audio", Modifier.offset(30.dp, 4.dp), audio) { onLanguages(false) }
+            Transport(Icons.Default.Replay10, "Rewind ten seconds", Modifier.offset(370.dp, 4.dp).width(48.dp),
+                enabled = canSeek) { exo.seekByStep(-1) }
+            Transport(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, if (playing) "Pause" else "Play",
+                Modifier.offset(452.dp).width(56.dp).focusRequester(playFocus), primary = true, click = onPlay)
+            Transport(Icons.Default.Forward10, "Forward ten seconds", Modifier.offset(542.dp, 4.dp).width(48.dp),
+                enabled = canSeek) { exo.seekByStep(1) }
+            Transport(Icons.Default.ClosedCaption, "Subtitles",
+                Modifier.offset(if (next == null) 790.dp else 644.dp, 4.dp), captions) { onLanguages(true) }
+            if (next != null) Transport(Icons.Default.SkipNext, "Up next", Modifier.offset(792.dp, 4.dp),
+                next, enabled = !guest, click = onNext)
+        }
+    }
+}
 @Composable
 fun PlayerPauseInfoCard(
     movie: Movie,
@@ -426,357 +419,91 @@ fun PlayerPauseInfoCard(
 }
 
 @Composable
-fun PlayerBottomControls(
-    exoPlayer: ExoPlayer,
-    isPlaying: Boolean,
-    activeStream: NetMirrorStream?,
-    thumbnailCues: List<ThumbnailCue>,
-    onTrackFocus: (FocusRequester) -> Unit = {},
-    movie: Movie,
-    currentSeason: Int,
-    currentEpisode: Int,
-    isTvShow: Boolean,
-    selectedSubLang: String,
-    playButtonRequester: FocusRequester,
-    progressRequester: FocusRequester,
-    onTogglePlay: () -> Unit,
-    onUserActivity: () -> Unit,
-    onSelectSubtitle: (String) -> Unit,
-    onOpenSubtitleSettings: () -> Unit,
-    partyGuest: Boolean = false
-) {
-    var isProgressFocused by remember { mutableStateOf(false) }
-    var isScrubbing by remember(movie.id, currentSeason, currentEpisode) { mutableStateOf(false) }
-    var scrubProgress by remember(movie.id, currentSeason, currentEpisode) { mutableFloatStateOf(0f) }
-
-    var currentProgress by remember(movie.id, currentSeason, currentEpisode) { mutableFloatStateOf(0f) }
-    var totalSeconds by remember(movie.id, currentSeason, currentEpisode) { mutableIntStateOf(0) }
-    var elapsedSeconds by remember(movie.id, currentSeason, currentEpisode) { mutableIntStateOf(0) }
-
-    val animatedProgress by animateFloatAsState(
-        targetValue = if (isScrubbing) scrubProgress else currentProgress,
-        animationSpec = tween(durationMillis = if (isScrubbing) 120 else 80, easing = LinearEasing),
-        label = "progressBar"
-    )
-    LaunchedEffect(exoPlayer) {
+private fun Timeline(exo: ExoPlayer, cursor: Long?, now: Long, tint: Color,
+                     cues: List<ThumbnailCue>, stream: NetMirrorStream?) {
+    var position by remember(exo) { mutableLongStateOf(exo.currentPosition.coerceAtLeast(0)) }
+    var duration by remember(exo) { mutableLongStateOf(exo.duration.coerceAtLeast(0)) }
+    LaunchedEffect(exo) {
         while (true) {
-            withFrameNanos { }
-            val safeSnapshot: Pair<Long, Long>? = try {
-                val dur = exoPlayer.duration
-                if (dur <= 0) null
-                else dur to exoPlayer.currentPosition
-            } catch (_: IllegalStateException) { null } catch (_: Exception) { null }
-            if (safeSnapshot != null) {
-                val (dur, pos) = safeSnapshot
-                totalSeconds = (dur / 1000).toInt()
-                elapsedSeconds = (pos / 1000).toInt()
-                if (!isScrubbing) {
-                    currentProgress = pos.toFloat() / dur.toFloat()
-                }
-            }
+            duration = exo.duration.coerceAtLeast(0)
+            position = exo.currentPosition.coerceAtLeast(0)
+            delay(500)
         }
     }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 40.dp, vertical = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        // 1. Thumbnail Seeking Band
-        AnimatedVisibility(
-            visible = isProgressFocused,
-            enter = fadeIn(animationSpec = tween(TvMotion.duration(220), easing = FastOutSlowInEasing)) + slideInVertically(
-                initialOffsetY = { -20 },
-                animationSpec = tween(TvMotion.duration(240), easing = FastOutSlowInEasing)
-            ),
-            exit = fadeOut(animationSpec = tween(TvMotion.duration(180), easing = FastOutSlowInEasing)) + slideOutVertically(
-                targetOffsetY = { -20 },
-                animationSpec = tween(TvMotion.duration(200), easing = FastOutSlowInEasing)
-            ),
-            modifier = Modifier.align(Alignment.CenterHorizontally)
-        ) {
-            val activeScrubTimeMs = ((if (isScrubbing) scrubProgress else currentProgress) * totalSeconds * 1000L).toLong()
-
-            ThumbnailSeekingBand(
-                activeScrubTimeMs = activeScrubTimeMs,
-                totalSeconds = totalSeconds,
-                thumbnailCues = thumbnailCues,
-                activeStream = activeStream
-            )
+    val progress = animateFloatAsState(watchFraction(cursor ?: position, duration),
+        tween(if (cursor == null) 450 else 130, easing = LinearEasing), label = "Elapsed")
+    val context = LocalContext.current
+    if (duration > 0 && cursor == null) {
+        val endMinute = (System.currentTimeMillis() + duration - position) / 60_000
+        val end = remember(now, endMinute, context) {
+            android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(endMinute * 60_000))
         }
-
-        // 2. Play Button + Interactive Scrubber + Timestamps
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            Surface(
-                onClick = onTogglePlay,
-                modifier = Modifier
-                    .focusRequester(playButtonRequester)
-                    .onFocusChanged { state -> if (state.isFocused) onTrackFocus(playButtonRequester) },
-                shape = ClickableSurfaceDefaults.shape(CircleShape),
-                border = ClickableSurfaceDefaults.border(
-                    border = Border(BorderStroke(1.5.dp, Color.White.copy(alpha = 0.5f))),
-                    focusedBorder = Border(BorderStroke(3.dp, NetflixRed))
-                ),
-                colors = ClickableSurfaceDefaults.colors(
-                    containerColor = Color.White,
-                    focusedContainerColor = Color.White,
-                    focusedContentColor = Color.Black
-                ),
-                scale = ClickableSurfaceDefaults.scale(focusedScale = 1.15f)
-            ) {
-                Box(
-                    modifier = Modifier.padding(12.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Crossfade(
-                        targetState = isPlaying,
-                        animationSpec = tween(durationMillis = TvMotion.duration(100), easing = LinearEasing),
-                        label = "playPauseIcon"
-                    ) { playing ->
-                        Icon(
-                            imageVector = if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            contentDescription = if (playing) "Pause" else "Play",
-                            tint = Color.Black,
-                            modifier = Modifier.size(28.dp)
-                        )
-                    }
-                }
-            }
-
-            Text(
-                text = formatTime(if (isScrubbing) (scrubProgress * totalSeconds).toInt() else elapsedSeconds),
-                color = Color.White,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold
-            )
-
-            // Scrubber Bar Line
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Surface(
-                    onClick = {
-                        onUserActivity()
-                        if (isScrubbing && !partyGuest) {
-                            val canSeek = try { exoPlayer.playbackState != Player.STATE_IDLE } catch (_: IllegalStateException) { false } catch (_: Exception) { false }
-                            if (canSeek) {
-                                try { exoPlayer.seekTo((scrubProgress * totalSeconds * 1000L).toLong()) } catch (_: IllegalStateException) {} catch (_: Exception) {}
-                            }
-                            currentProgress = scrubProgress
-                            isScrubbing = false
-                        }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(if (isProgressFocused) 6.dp else 4.dp)
-                        .focusRequester(progressRequester)
-                        .onFocusChanged {
-                            isProgressFocused = it.isFocused
-                            if (it.isFocused) {
-                                scrubProgress = currentProgress
-                                onTrackFocus(progressRequester)
-                            } else {
-                                isScrubbing = false
-                            }
-                        }
-                        .onPreviewKeyEvent { keyEvent ->
-                            if (partyGuest && keyEvent.nativeKeyEvent.keyCode in setOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER)) return@onPreviewKeyEvent true
-                            if (keyEvent.type == KeyEventType.KeyDown) {
-                                when (keyEvent.nativeKeyEvent.keyCode) {
-                                    KeyEvent.KEYCODE_DPAD_LEFT -> {
-                                        onUserActivity()
-                                        if (!isScrubbing) {
-                                            isScrubbing = true
-                                            scrubProgress = currentProgress
-                                        }
-                                        val step = 10f / totalSeconds.coerceAtLeast(1)
-                                        scrubProgress = (scrubProgress - step).coerceIn(0f, 1f)
-                                        true
-                                    }
-                                    KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                                        onUserActivity()
-                                        if (!isScrubbing) {
-                                            isScrubbing = true
-                                            scrubProgress = currentProgress
-                                        }
-                                        val step = 10f / totalSeconds.coerceAtLeast(1)
-                                        scrubProgress = (scrubProgress + step).coerceIn(0f, 1f)
-                                        true
-                                    }
-                                    KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_CENTER -> {
-                                        onUserActivity()
-                                        if (isScrubbing) {
-                                            val canSeek = try { exoPlayer.playbackState != Player.STATE_IDLE } catch (_: IllegalStateException) { false } catch (_: Exception) { false }
-                                            if (canSeek) {
-                                                try { exoPlayer.seekTo((scrubProgress * totalSeconds * 1000L).toLong()) } catch (_: IllegalStateException) {} catch (_: Exception) {}
-                                            }
-                                            currentProgress = scrubProgress
-                                            isScrubbing = false
-                                        }
-                                        true
-                                    }
-                                    else -> false
-                                }
-                            } else {
-                                false
-                            }
-                        }
-                        .testTag("interactive_progress_bar"),
-                    shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(4.dp)),
-                    colors = ClickableSurfaceDefaults.colors(
-                        containerColor = Color.White.copy(alpha = 0.35f),
-                        focusedContainerColor = Color.White.copy(alpha = 0.35f)
-                    ),
-                    scale = ClickableSurfaceDefaults.scale(focusedScale = 1.0f)
-                ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        val activeProgress = animatedProgress
-                        Box(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .fillMaxWidth(activeProgress.coerceIn(0f, 1f))
-                                .background(if (isProgressFocused) NetflixRed else Color.White)
-                        )
-                    }
-                }
-            }
-
-            Text(
-                text = formatTime((totalSeconds - if (isScrubbing) (scrubProgress * totalSeconds).toInt() else elapsedSeconds).coerceAtLeast(0)),
-                color = Color.White,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold
-            )
+        Box(Modifier.offset(742.dp, 326.dp).width(172.dp), contentAlignment = Alignment.CenterEnd) {
+            Label("Ends at $end", 14)
         }
-
-        // 3. Audio & Subtitles Quick Pills + Settings Gear
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 56.dp, end = 40.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val subtitlePills = remember(activeStream) {
-                availableSubtitleOptions(activeStream?.captions)
-            }
-            val selectedSubtitlePill = remember(subtitlePills, selectedSubLang) {
-                resolveSelectedSubtitleOption(subtitlePills, selectedSubLang)
-            }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.padding(end = 4.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.ClosedCaption,
-                    contentDescription = "Subtitles",
-                    tint = Color.White.copy(alpha = 0.8f),
-                    modifier = Modifier.size(20.dp)
-                )
-                Text(
-                    text = "Subtitles:",
-                    color = Color.White.copy(alpha = 0.8f),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-
-            LazyRow(
-                modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                contentPadding = PaddingValues(end = 8.dp)
-            ) {
-                items(
-                    items = subtitlePills,
-                    key = { it },
-                    contentType = { "subtitle_pill" }
-                ) { title ->
-                    val isSelected = title == selectedSubtitlePill
-                    var isPillFocused by remember { mutableStateOf(false) }
-
-                    Surface(
-                        onClick = { onSelectSubtitle(title) },
-                        modifier = Modifier.onFocusChanged { isPillFocused = it.isFocused },
-                        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(20.dp)),
-                        border = ClickableSurfaceDefaults.border(
-                            border = Border(BorderStroke(1.dp, if (isSelected) Color.White.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.2f))),
-                            focusedBorder = Border(BorderStroke(2.5.dp, Color.White))
-                        ),
-                        colors = ClickableSurfaceDefaults.colors(
-                            containerColor = if (isSelected) Color.White.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.12f),
-                            focusedContainerColor = Color.White,
-                            focusedContentColor = Color.Black
-                        ),
-                        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.08f)
-                    ) {
-                        val pillColor = if (isPillFocused) Color.Black else Color.White
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            if (isSelected) {
-                                Icon(
-                                    imageVector = Icons.Default.Check,
-                                    contentDescription = "Selected",
-                                    tint = pillColor,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                            }
-                            Text(
-                                text = title,
-                                color = pillColor,
-                                fontSize = 14.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                            )
-                        }
-                    }
-                }
-            }
-
-            var isSettingsFocused by remember { mutableStateOf(false) }
-            Surface(
-                onClick = onOpenSubtitleSettings,
-                modifier = Modifier.onFocusChanged { isSettingsFocused = it.isFocused },
-                shape = ClickableSurfaceDefaults.shape(CircleShape),
-                border = ClickableSurfaceDefaults.border(
-                    border = Border(BorderStroke(1.dp, Color.White.copy(alpha = 0.3f))),
-                    focusedBorder = Border(BorderStroke(2.5.dp, Color.White))
-                ),
-                colors = ClickableSurfaceDefaults.colors(
-                    containerColor = Color.White.copy(alpha = 0.18f),
-                    focusedContainerColor = Color.White,
-                    focusedContentColor = Color.Black
-                ),
-                scale = ClickableSurfaceDefaults.scale(focusedScale = 1.12f)
-            ) {
-                Box(
-                    modifier = Modifier.size(48.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Settings,
-                        contentDescription = "Audio & Subtitles Settings",
-                        tint = if (isSettingsFocused) Color.Black else Color.White,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-            }
+    }
+    Label(watchTime(position), 15, Modifier.offset(45.dp, 387.dp))
+    Box(Modifier.offset(820.dp, 387.dp).width(94.dp), contentAlignment = Alignment.CenterEnd) {
+        Label(if (duration > 0) watchTime(duration) else "–:––", 15)
+    }
+    Box(Modifier.offset(45.dp, 381.dp).size(870.dp, 66.dp).drawWithCache {
+        val depth = 40.dp.toPx()
+        fun point(u: Float) = Offset(size.width * u, depth * (1 - 4 * u * (1 - u)) + 2.dp.toPx())
+        fun arc(u: Float) = Path().apply {
+            moveTo(0f, point(0f).y)
+            quadraticTo(size.width * u / 2, point(0f).y - 2 * depth * u, point(u).x, point(u).y)
+        }
+        val rail = arc(1f)
+        val path = Path()
+        val dim = Stroke(2.dp.toPx(), cap = StrokeCap.Round)
+        val played = Stroke(3.dp.toPx(), cap = StrokeCap.Round)
+        val ticks = Path()
+        for (i in 0..160) {
+            val u = i / 160f
+            val p = point(u)
+            val h = (if (i % 10 == 0) 11 else if (i % 5 == 0) 7 else 4).dp.toPx()
+            ticks.moveTo(p.x, p.y + 6.dp.toPx())
+            ticks.lineTo(p.x + (.5f - u) * h * .36f, p.y + 6.dp.toPx() + h)
+        }
+        val tickStroke = Stroke(.9.dp.toPx())
+        onDrawBehind {
+            val u = progress.value
+            val p = point(u)
+            drawPath(rail, Color.White.copy(.36f), style = dim)
+            path.rewind()
+            path.moveTo(0f, point(0f).y)
+            path.quadraticTo(size.width * u / 2, point(0f).y - 2 * depth * u, p.x, p.y)
+            drawPath(path, tint, style = played)
+            drawPath(ticks, Color.White.copy(.48f), style = tickStroke)
+            drawCircle(tint.copy(.18f), 13.dp.toPx(), p)
+            drawCircle(tint, 8.dp.toPx(), p, style = Stroke(1.dp.toPx()))
+            drawCircle(Color.White, 4.5.dp.toPx(), p)
+        }
+    })
+    if (cursor != null) {
+        val origin = remember { position }
+        val delta = cursor - origin
+        val difference = when {
+            delta > 0 -> "+" + watchTime(delta)
+            delta < 0 -> "−" + watchTime(-delta)
+            else -> "Current position"
+        }
+        Box(Modifier.offset(y = 420.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Label(difference, 13, color = Mist)
+        }
+    }
+    AnimatedVisibility(cursor != null, modifier = Modifier.offset(y = 208.dp).fillMaxWidth().height(172.dp),
+        enter = slideInVertically(tween(200)) { it / 3 } + fadeIn(tween(165)),
+        exit = slideOutVertically(tween(150)) { it / 3 } + fadeOut(tween(120))) {
+        val lastTarget = remember { mutableLongStateOf(cursor ?: position) }
+        SideEffect { if (cursor != null) lastTarget.longValue = cursor }
+        val time = cursor ?: lastTarget.longValue
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            ThumbnailSeekingBand(time, ((duration + 999) / 1000).toInt(), cues, stream)
+            Label(watchTime(time), 18, color = tint)
         }
     }
 }
-
 @Composable
 fun ThumbnailSeekingBand(
     activeScrubTimeMs: Long,
@@ -785,7 +512,7 @@ fun ThumbnailSeekingBand(
     activeStream: NetMirrorStream? = null
 ) {
     val context = LocalContext.current
-    val frameExtractor = remember(activeStream?.url, activeStream?.headers) { SeekFrameExtractor(context) }
+    val extractor = remember(activeStream?.url, activeStream?.headers) { lazy { SeekFrameExtractor(context.applicationContext) } }
     val extractedFrames = remember(activeStream?.url, activeStream?.headers) { mutableStateMapOf<Int, ThumbnailCue>() }
     val frameCount = ((totalSeconds.toLong() + 9) / 10).coerceIn(1, 8640).toInt()
     val selectedFrame = (activeScrubTimeMs / 10_000L).toInt().coerceIn(0, frameCount - 1)
@@ -795,8 +522,9 @@ fun ThumbnailSeekingBand(
         // A held remote button changes targets quickly. Fetch after it settles,
         // and prioritize the selected scene before its neighboring frames.
         delay(250L)
-        val first = (selectedFrame - 1).coerceIn(0, (frameCount - 3).coerceAtLeast(0))
-        val indices = (listOf(selectedFrame) + (first..(first + 3).coerceAtMost(frameCount - 1))).distinct()
+        val frameExtractor = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { extractor.value }
+        val indices = listOf(0, -1, 1, -2, 2, -3, 3).map { selectedFrame + it }.filter { it in 0 until frameCount }
+        extractedFrames.keys.filter { abs(it - selectedFrame) > 12 }.forEach(extractedFrames::remove)
         for (index in indices) {
             if (index !in extractedFrames) {
                 frameExtractor.frame(stream, index * 10_000L)?.let { cue ->
@@ -804,55 +532,44 @@ fun ThumbnailSeekingBand(
                 }
             }
         }
-        // Keep the UI's frame references bounded while the extractor caches on disk.
-        extractedFrames.keys.filter { kotlin.math.abs(it - selectedFrame) > 12 }.forEach(extractedFrames::remove)
     }
-    val previewCues = if (thumbnailCues.isNotEmpty()) thumbnailCues else if (activeStream != null) {
-        List(frameCount) { index -> extractedFrames[index]
-            ?: ThumbnailCue(index * 10_000L, (index + 1) * 10_000L, "", 0, 0, 1, 1) }
-    } else emptyList()
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        if (previewCues.isNotEmpty()) {
-            val selectedIndex = seekPreviewIndex(previewCues, activeScrubTimeMs)
-            val animatedIndex by animateFloatAsState(
-                targetValue = selectedIndex.toFloat(),
-                animationSpec = tween(160, easing = FastOutSlowInEasing),
-                label = "seekFilmstrip"
-            )
-            val windowStart = seekPreviewWindowStart(animatedIndex, previewCues.size)
-            BoxWithConstraints(
-                modifier = Modifier.widthIn(max = 616.dp).fillMaxWidth()
-                    .testTag("seek_thumbnail_filmstrip")
-            ) {
-                val gap = 8.dp
-                val cardWidth = (maxWidth - gap * 2) / 3
-                val cardHeight = cardWidth * 9 / 16
-                val density = LocalDensity.current
-                val stridePx = with(density) { (cardWidth + gap).toPx() }
-                Box(Modifier.fillMaxWidth().height(cardHeight + 8.dp).clip(RoundedCornerShape(8.dp))) {
-                    // Render neighboring cues while the strip glides beneath the outline.
-                    val first = floor(windowStart).toInt().coerceAtLeast(0)
-                    for (index in first..(first + 3).coerceAtMost(previewCues.lastIndex)) {
-                        Box(
-                            Modifier.offset { IntOffset(((index - windowStart) * stridePx).roundToInt(), 0) }
-                                .padding(vertical = 4.dp)
-                                .size(cardWidth, cardHeight)
-                                .clip(RoundedCornerShape(6.dp))
-                        ) {
-                            SpriteThumbnail(previewCues[index], Modifier.fillMaxSize(), activeStream?.headers.orEmpty())
-                        }
-                    }
-                    Box(
-                        Modifier.offset { IntOffset(((animatedIndex - windowStart) * stridePx).roundToInt(), 0) }
-                            .size(cardWidth, cardHeight + 8.dp)
-                            .border(3.dp, Color.White, RoundedCornerShape(8.dp))
-                            .testTag("seek_thumbnail_ring")
-                    )
+    val count = if (thumbnailCues.isEmpty()) frameCount else thumbnailCues.size
+    val selected = if (thumbnailCues.isEmpty()) selectedFrame else seekPreviewIndex(thumbnailCues, activeScrubTimeMs)
+    val position = reelPosition(selected)
+    val anchor = visibleAnchor(position)
+    val shape = RoundedCornerShape(7.dp)
+    Box(Modifier.fillMaxWidth().height(145.dp).testTag("seek_thumbnail_filmstrip")) {
+        for (i in sceneWindow(anchor, count)) {
+            key(i) {
+                val cue = thumbnailCues.getOrNull(i) ?: extractedFrames[i]
+                Box(Modifier.align(Alignment.Center).size(200.dp, 112.dp)
+                    .graphicsLayer {
+                        val d = i - position.value
+                        val open = expansion(d)
+                        translationX = (125f * d + 44f * d.coerceIn(-1f, 1f)) * density
+                        translationY = min(100f, d * d * 5f) * density
+                        rotationZ = 3.8f * d
+                        scaleX = .59f + .41f * open
+                        scaleY = scaleX
+                        alpha = (1f - abs(d) * .12f).coerceIn(0f, 1f)
+                    }.clip(shape).background(Color(0xFF17202A)).testTag("seek_frame_$i"),
+                    contentAlignment = Alignment.Center) {
+                    if (cue == null) Label(watchTime(i * 10_000L), 19, color = Mist)
+                    else SpriteThumbnail(cue, Modifier.fillMaxSize(), activeStream?.headers.orEmpty())
                 }
+                if (cue != null) Box(Modifier.align(Alignment.Center).width(100.dp)
+                    .graphicsLayer {
+                        val d = i - position.value
+                        translationX = (125f * d + 44f * d.coerceIn(-1f, 1f)) * density
+                        translationY = (d * d * 5f + 44f) * density
+                        rotationZ = 3.8f * d
+                        alpha = 1f - expansion(d)
+                    }, contentAlignment = Alignment.Center) { Label(watchTime(cue.startMs + (activeScrubTimeMs -
+                        (thumbnailCues.getOrNull(selected)?.startMs ?: selected * 10_000L))
+                        .coerceIn(0, (cue.endMs - cue.startMs - 1).coerceAtLeast(0))), 11, color = Mist) }
             }
         }
+        Box(Modifier.align(Alignment.Center).size(206.dp, 118.dp)
+            .border(3.dp, Color.White, shape).testTag("seek_thumbnail_ring"))
     }
 }

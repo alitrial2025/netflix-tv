@@ -7,73 +7,36 @@ import com.example.ui.components.ProfilePinVerificationScreen
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.focusable
-import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.zIndex
 import androidx.compose.ui.input.key.*
 import android.view.KeyEvent
 import androidx.tv.material3.*
 import coil.compose.AsyncImage
-import android.graphics.Bitmap
 import com.example.model.Profile
 import com.example.ui.NetflixViewModel
+import com.example.ui.reel.*
 import com.example.ui.components.ProfileIcons
-import com.example.ui.theme.NetflixBlack
-import com.example.ui.theme.NetflixRed
-import com.example.ui.theme.NetflixWhite
 import com.example.ui.util.TvKeyPacer
-import com.example.ui.util.TvMotion
 
 enum class EditProfileSubScreen {
     MAIN,
@@ -85,7 +48,6 @@ enum class EditProfileSubScreen {
     PIN_EDITOR
 }
 
-// 32 Languages arranged into 4 columns matching Image 3
 private val LANGUAGE_COLUMNS = listOf(
     listOf("Dansk", "Deutsch", "English", "Español", "Filipino", "Français", "Hrvatski"),
     listOf("Indonesia", "Italiano", "Magyar", "Melayu", "Nederlands", "Norsk bokmål", "Polski", "Português"),
@@ -124,9 +86,12 @@ fun EditProfileScreen(
 
     if (initialProfile == null) {
         BackHandler(onBack = onBack)
-        Box(Modifier.fillMaxSize().background(NetflixBlack), contentAlignment = Alignment.Center) {
-            Button(onClick = onBack) {
-                Text(if (profiles.isEmpty()) "Loading profile…" else "Profile unavailable. Go back")
+        ReelStage {
+            NightSky(Lilac, .5f, .5f, false)
+            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(22.dp)) {
+                Heading(if (profiles.isEmpty()) "Loading profile…" else "Profile unavailable", 30)
+                ActionPill("Go back", Modifier.focusRequester(initialControl()), action = onBack)
             }
         }
         return
@@ -182,7 +147,7 @@ fun EditProfileScreen(
         val rawName = name.trim()
         val sanitizedName = if (rawName.isEmpty()) "Profile"
             else rawName.filterNot { it.isISOControl() }.take(25).ifBlank { "Profile" }
-        // Validate the optional PIN: must be exactly 4 digits or empty (to clear)
+        // Preserve existing PIN hashes unless a verified edit replaced or removed one.
         val pinToStore = if (pinRemoved) null else newPin ?: initialProfile.pin
         val finalGameHandle = if (gameHandle.isBlank()) null else gameHandle.trim().take(20)
         try {
@@ -284,7 +249,11 @@ fun EditProfileScreen(
                         onLanguageClick = { openSubScreen(EditProfileSubScreen.LANGUAGE_PICKER) },
                         onPinClick = { openSubScreen(EditProfileSubScreen.PIN_EDITOR) },
                         onDoneClick = { saveProfileAndExit() },
-                        onDeleteClick = { openSubScreen(EditProfileSubScreen.DELETE_CONFIRM) }
+                        onDeleteClick = { openSubScreen(EditProfileSubScreen.DELETE_CONFIRM) },
+                        maturity = maturityRating,
+                        previews = autoplayPreviews, autoplay = autoplayNext,
+                        togglePreviews = if (isNewProfile) null else ({ autoplayPreviews = !autoplayPreviews }),
+                        toggleNext = { autoplayNext = !autoplayNext }
                     )
                 }
 
@@ -374,9 +343,6 @@ fun EditProfileScreen(
     }
 }
 
-// =============================================================================
-// 1. MAIN SCREEN VIEW: Exactly matching Image 1
-// =============================================================================
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 fun EditProfileMainView(
@@ -396,815 +362,160 @@ fun EditProfileMainView(
     onLanguageClick: () -> Unit,
     onPinClick: () -> Unit,
     onDoneClick: () -> Unit,
-    onDeleteClick: () -> Unit
+    onDeleteClick: () -> Unit,
+    maturity: String = if (isKid) "7+" else "18+",
+    previews: Boolean = true, autoplay: Boolean = true,
+    togglePreviews: (() -> Unit)? = null, toggleNext: (() -> Unit)? = null
 ) {
-    val initialFocusRequester = remember { FocusRequester() }
-
-    LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(100)
-        try { initialFocusRequester.requestFocus() } catch (_: Exception) {}
-    }
-
-    Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(top = 40.dp, bottom = 32.dp, start = 64.dp, end = 64.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        // Left Column: Title, Subtitle, Menu Buttons, Age Rating, Done & Delete
-        Column(
-            modifier = Modifier
-                .width(420.dp)
-                .fillMaxHeight(),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                Text(
-                    text = "Edit profile",
-                    fontSize = 32.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White
-                )
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                Text(
-                    text = "Select what you want to change.",
-                    fontSize = 15.sp,
-                    color = Color(0xFFAAAAAA)
-                )
-
-                Spacer(modifier = Modifier.height(24.dp))
-
-                // Menu items
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    // 1. Name Option
-                    EditProfileMenuButton(
-                        icon = Icons.Default.Person,
-                        label = "Name",
-                        modifier = Modifier.focusRequester(initialFocusRequester),
-                        onClick = onNameClick
-                    )
-
-                    // 2. Icon Option
-                    EditProfileMenuButton(
-                        icon = Icons.Default.Mood,
-                        label = "Icon",
-                        onClick = onIconClick
-                    )
-
-                    // 3. Kids Experience Toggle Option
-                    EditProfileMenuButton(
-                        icon = Icons.Default.ChildCare,
-                        label = if (isKid) "Kids experience (ON)" else "Kids experience (OFF)",
-                        onClick = onKidsToggle
-                    )
-
-                    // 4. Game handle Option
-                    EditProfileMenuButton(
-                        icon = Icons.Default.SportsEsports,
-                        label = if (gameHandle.isNotBlank()) "Game handle ($gameHandle)" else "Game handle",
-                        onClick = onGameHandleClick
-                    )
-
-                    // 5. Language Option
-                    EditProfileMenuButton(
-                        icon = Icons.Default.Translate,
-                        label = "Language",
-                        onClick = onLanguageClick
-                    )
-
-                    // 6. Profile Lock PIN Option
-                    EditProfileMenuButton(
-                        icon = Icons.Default.Lock,
-                        label = if (pin.isNotBlank()) "Profile lock (PIN On)" else "Profile lock (PIN Off)",
-                        onClick = onPinClick
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(20.dp))
-
-                // Age Rating Tag
-                Box(
-                    modifier = Modifier
-                        .background(
-                            if (isKid) Color(0xFFFF9D2B) else Color(0xFF333333),
-                            RoundedCornerShape(4.dp)
-                        )
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                ) {
-                    Text(
-                        text = if (isKid) "12 and under (TV-Y, TV-G, PG, 12)" else "All Age Ratings (18+)",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (isKid) Color.Black else Color.White
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Text(
-                    text = if (isKid) "Only shows titles rated 12 and under for kids and family. Adult and mature content is restricted."
-                           else "Showing titles of all age ratings for this profile.",
-                    fontSize = 13.sp,
-                    color = Color(0xFF999999),
-                    lineHeight = 18.sp
-                )
-                Text(
-                    text = "Use the profile settings on your phone to change viewing restrictions.",
-                    fontSize = 13.sp,
-                    color = Color(0xFF999999),
-                    lineHeight = 18.sp
-                )
+    val accent = if (isKid) Cream else Ice
+    IdentityPage(name, avatarUrl, avatarColor, accent, 0, "Edit profile",
+        listOfNotNull(if (isKid) "Kids" else null, language, maturity).joinToString("  ·  ")) {
+        val first = initialControl()
+        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Setting("Name", name, Icons.Default.Person, Modifier.focusRequester(first), accent = accent, action = onNameClick)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Setting("Picture", "", Icons.Default.Mood, Modifier.weight(1f), accent = accent, action = onIconClick)
+                Setting("Language", "", Icons.Default.Translate, Modifier.weight(1f), accent = accent, action = onLanguageClick)
             }
-
-            // Bottom Buttons: Done & Delete Profile
-            if (errorMessage != null) {
-                Text(errorMessage, color = NetflixRed, fontSize = 13.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Setting("Kids", if (isKid) "On" else "Off", Icons.Default.ChildCare, Modifier.weight(1f), isKid, accent, onKidsToggle)
+                Setting("PIN", if (pin.isBlank()) "Off" else "On", Icons.Default.Lock, Modifier.weight(1f),
+                    pin.isNotBlank(), accent, onPinClick)
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                // Done Button (Pill shaped)
-                var isDoneFocused by remember { mutableStateOf(false) }
-                Surface(
-                    onClick = onDoneClick,
-                    shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(24.dp)),
-                    colors = ClickableSurfaceDefaults.colors(
-                        containerColor = Color(0xFF2A2A2A),
-                        focusedContainerColor = Color.White
-                    ),
-                    modifier = Modifier
-                        .heightIn(min = 48.dp) // a11y minimum tap target
-                        .semantics {
-                            contentDescription = "Done"
-                            role = Role.Button
-                        }
-                        .onFocusChanged { isDoneFocused = it.isFocused }
-                ) {
-                    Box(Modifier.height(48.dp).widthIn(min = 128.dp).padding(horizontal = 32.dp), contentAlignment = Alignment.Center) {
-                        Text("Done", color = if (isDoneFocused) Color.Black else Color.White,
-                            fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1)
-                    }
-                }
-
-                // Delete Profile Button
-                if (canDelete) {
-                    var isDeleteFocused by remember { mutableStateOf(false) }
-                    Surface(
-                        onClick = onDeleteClick,
-                        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(24.dp)),
-                        colors = ClickableSurfaceDefaults.colors(
-                            containerColor = Color.Transparent,
-                            focusedContainerColor = Color.White.copy(alpha = 0.15f)
-                        ),
-                        modifier = Modifier
-                            .heightIn(min = 48.dp) // a11y minimum tap target
-                            .semantics {
-                                contentDescription = "Delete Profile"
-                                role = Role.Button
-                            }
-                            .onFocusChanged { isDeleteFocused = it.isFocused }
-                    ) {
-                        Box(Modifier.height(48.dp).widthIn(min = 128.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
-                            Text("Delete Profile", color = if (isDeleteFocused) NetflixRed else Color(0xFFCCCCCC),
-                                fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 1)
-                        }
-                    }
+            Setting("Game handle", gameHandle.ifBlank { "Add" }, Icons.Default.SportsEsports, accent = accent, action = onGameHandleClick)
+            if (togglePreviews != null && toggleNext != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Setting("Previews", if (previews) "On" else "Off", Icons.Default.Theaters, Modifier.weight(1f),
+                        previews, accent, togglePreviews)
+                    Setting("Autoplay", if (autoplay) "On" else "Off", Icons.Default.SkipNext, Modifier.weight(1f),
+                        autoplay, accent, toggleNext)
                 }
             }
         }
-
-        // Right Column: Profile Avatar Preview with Radial Ambient Glow
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight(),
-            contentAlignment = Alignment.Center
-        ) {
-            val glowColor = if (isKid) Color(0xFFFF9D2B) else Color(0xFFE50914)
-            val glowBrush = remember(isKid) {
-                Brush.radialGradient(
-                    colors = listOf(
-                        glowColor.copy(alpha = 0.50f),
-                        glowColor.copy(alpha = 0.20f),
-                        Color.Transparent
-                    )
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .size(360.dp)
-                    .drawBehind {
-                        drawCircle(
-                            brush = glowBrush,
-                            radius = size.minDimension / 1.5f
-                        )
-                    }
-            )
-
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                // Large Avatar Card
-                Box(
-                    modifier = Modifier
-                        .size(175.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(avatarColor)
-                        .shadow(16.dp, RoundedCornerShape(12.dp))
-                ) {
-                    if (!avatarUrl.isNullOrBlank()) {
-                        val context = androidx.compose.ui.platform.LocalContext.current
-                        val density = androidx.compose.ui.platform.LocalDensity.current
-                        val avSizePx = remember(density) { with(density) { 175.dp.toPx().toInt().coerceAtLeast(1) } }
-                        val avatarRequest = remember(avatarUrl, context, avSizePx) {
-                            coil.request.ImageRequest.Builder(context)
-                                .data(avatarUrl)
-                                .size(avSizePx, avSizePx)
-                                .bitmapConfig(Bitmap.Config.RGB_565)
-                                .crossfade(false)
-                                .memoryCacheKey("edit_main_avatar_${avatarUrl.hashCode()}")
-                                .memoryCachePolicy(coil.request.CachePolicy.ENABLED)
-                                .diskCachePolicy(coil.request.CachePolicy.ENABLED)
-                                .allowHardware(false)
-                                .build()
-                        }
-                        AsyncImage(
-                            model = avatarRequest,
-                            contentDescription = "Profile Avatar",
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = name.take(1).uppercase(),
-                                fontSize = 64.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                        }
-                    }
-
-                    if (isKid) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth()
-                                .background(Color(0xFFFF9D2B).copy(alpha = 0.92f))
-                                .padding(vertical = 4.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "KIDS",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Black,
-                                color = Color.Black,
-                                letterSpacing = 1.sp
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(18.dp))
-
-                // Profile Name (e.g., "Home")
-                Text(
-                    text = name,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                    textAlign = TextAlign.Center
-                )
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                // Profile Language (e.g., "English")
-                Text(
-                    text = language,
-                    fontSize = 14.sp,
-                    color = Color(0xFFAAAAAA),
-                    textAlign = TextAlign.Center
-                )
-            }
+        Box(Modifier.height(45.dp).padding(top = 7.dp)) {
+            Label(errorMessage ?: if (isKid) "Only age-appropriate titles are shown." else
+                "Change viewing restrictions on your phone.", 13, color = if (errorMessage == null) Mist else Coral,
+                bold = false, lines = 2)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            ActionPill("Done", Modifier.width(132.dp), accent, onDoneClick)
+            if (canDelete) ActionPill("Delete Profile", color = Coral, action = onDeleteClick)
         }
     }
 }
 
-// Menu pill button component
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-fun EditProfileMenuButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    var isFocused by remember { mutableStateOf(false) }
-
-    Surface(
-        onClick = onClick,
-        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(24.dp)),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = Color(0xFF1E1E1E),
-            focusedContainerColor = Color.White
-        ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
-        modifier = modifier
-            .fillMaxWidth(0.72f)
-            .heightIn(min = 48.dp) // a11y minimum tap target
-            .semantics(mergeDescendants = true) {
-                contentDescription = label
-                role = Role.Button
-            }
-            .onFocusChanged { isFocused = it.isFocused }
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 18.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (isFocused) Color.Black else Color.White,
-                modifier = Modifier.size(20.dp)
-            )
-
-            Text(
-                text = label,
-                color = if (isFocused) Color.Black else Color.White,
-                fontSize = 15.sp,
-                fontWeight = if (isFocused) FontWeight.Bold else FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-// =============================================================================
-// 2. ICON PICKER VIEW: Exactly matching Image 2 with Grouped Categories & Smooth D-Pad Sliding
-// =============================================================================
-@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 fun UpdateProfileIconView(
-    currentProfileName: String,
-    currentAvatarUrl: String?,
-    currentAvatarColor: Color,
-    onSelectIcon: (String) -> Unit,
-    onDone: () -> Unit
+    currentProfileName: String, currentAvatarUrl: String?, currentAvatarColor: Color,
+    onSelectIcon: (String) -> Unit, onDone: () -> Unit
 ) {
-    val initialFocusRequester = remember { FocusRequester() }
-    val listState = rememberLazyListState()
-    var focusedCategoryIndex by remember { mutableIntStateOf(0) }
-
-    LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(100)
-        try { initialFocusRequester.requestFocus() } catch (_: Exception) {}
-    }
-
-    // Only move the vertical list when the focused row would be clipped.
-    LaunchedEffect(focusedCategoryIndex) {
-        if (focusedCategoryIndex == 0 && listState.firstVisibleItemIndex == 0) {
-            return@LaunchedEffect
+    val groups = ProfileIcons.CATEGORIES
+    val first = initialControl()
+    var row by remember { mutableIntStateOf(groups.indexOfFirst { currentAvatarUrl in it.icons }.coerceAtLeast(0)) }
+    val positions = remember { groups.map { mutableIntStateOf(it.icons.indexOf(currentAvatarUrl).coerceAtLeast(0)) } }
+    val index = positions[row].intValue
+    val group = groups[row]
+    val entry = group.icons[index]
+    val pacer = remember { TvKeyPacer() }
+    var focused by remember { mutableStateOf(false) }
+    ReelStage {
+        NightSky(Lilac, .5f, .30f, false)
+        Box(Modifier.offset(44.dp, 31.dp)) { Wordmark() }
+        Column(Modifier.offset(y = 40.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Kicker(currentProfileName, Lilac, Modifier.widthIn(max = 360.dp))
+            Spacer(Modifier.height(10.dp))
+            Heading("Choose a picture", 30)
+            Spacer(Modifier.height(18.dp))
+            Portrait(currentProfileName, entry, currentAvatarColor, 122,
+                Modifier.border(2.dp, Lilac, CircleShape))
         }
-        val layout = listState.layoutInfo
-        val row = layout.visibleItemsInfo.firstOrNull { it.index == focusedCategoryIndex }
-        if (row == null) {
-            listState.animateScrollToItem(focusedCategoryIndex)
-        } else {
-            val top = layout.viewportStartOffset + 8
-            val bottom = layout.viewportEndOffset - 8
-            when {
-                row.offset < top -> listState.animateScrollBy((row.offset - top).toFloat())
-                row.offset + row.size > bottom ->
-                    listState.animateScrollBy((row.offset + row.size - bottom).toFloat())
-            }
+        Row(Modifier.offset(62.dp, 263.dp).width(835.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.UnfoldMore, "Change collection", Modifier.size(22.dp), Lilac)
+            Label(group.title, 18, Modifier.padding(start = 8.dp).weight(1f))
+            Label("${row + 1} / ${groups.size}", 14, color = Mist)
         }
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(top = 36.dp, bottom = 16.dp, start = 56.dp, end = 56.dp)
-    ) {
-        // Header Row: Title & Subtitle on left, Profile mini preview on right
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column {
-                Text(
-                    text = "Edit profile",
-                    fontSize = 30.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "Update your profile icon.",
-                    fontSize = 15.sp,
-                    color = Color(0xFFAAAAAA)
-                )
-            }
-
-            // Top Right Mini Profile Indicator (Matching Image 2)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text(
-                    text = currentProfileName,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White
-                )
-
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(currentAvatarColor)
-                ) {
-                    if (!currentAvatarUrl.isNullOrBlank()) {
-                        val ctx = androidx.compose.ui.platform.LocalContext.current
-                        val density = androidx.compose.ui.platform.LocalDensity.current
-                        val miniSize = remember(density) { with(density) { 48.dp.toPx().toInt().coerceAtLeast(1) } }
-                        val miniRequest = remember(currentAvatarUrl, ctx, miniSize) {
-                            coil.request.ImageRequest.Builder(ctx)
-                                .data(currentAvatarUrl)
-                                .size(miniSize, miniSize)
-                                .bitmapConfig(Bitmap.Config.RGB_565)
-                                .crossfade(false)
-                                .memoryCacheKey("edit_mini_avatar_${currentAvatarUrl.hashCode()}")
-                                .memoryCachePolicy(coil.request.CachePolicy.ENABLED)
-                                .diskCachePolicy(coil.request.CachePolicy.ENABLED)
-                                .allowHardware(false)
-                                .build()
-                        }
-                        AsyncImage(
-                            model = miniRequest,
-                            contentDescription = "Current Avatar",
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop
-                        )
-                    } else {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text(
-                                text = currentProfileName.take(1).uppercase(),
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                        }
+        Box(Modifier.offset(62.dp, 302.dp).size(838.dp, 96.dp).focusRequester(first)
+            .onFocusChanged { focused = it.isFocused }.onPreviewKeyEvent {
+                val e = it.nativeKeyEvent
+                val k = e.keyCode
+                if (k !in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT) return@onPreviewKeyEvent false
+                if (k == KeyEvent.KEYCODE_DPAD_DOWN && row == groups.lastIndex ||
+                    k == KeyEvent.KEYCODE_DPAD_UP && row == 0) return@onPreviewKeyEvent false
+                if (e.action == KeyEvent.ACTION_DOWN && pacer.accept(k, repeatCount = e.repeatCount)) {
+                    when (k) {
+                        KeyEvent.KEYCODE_DPAD_UP -> row--
+                        KeyEvent.KEYCODE_DPAD_DOWN -> row++
+                        KeyEvent.KEYCODE_DPAD_RIGHT -> positions[row].intValue = minOf(index + 1, group.icons.lastIndex)
+                        KeyEvent.KEYCODE_DPAD_LEFT -> positions[row].intValue = maxOf(index - 1, 0)
+                    }
+                }
+                true
+            }.tvAction("${group.title}, picture ${index + 1} of ${group.icons.size}", focused) {
+                onSelectIcon(entry); onDone()
+            }) {
+            SlidingShelf(row to 0, Modifier.fillMaxSize().clipToBounds()) { (page, _) ->
+                val icons = groups[page].icons
+                SlidingStrip(icons.size, positions[page].intValue, 8, 96, 10, 96, if (focused) Color.White else Frost) { i ->
+                    val context = androidx.compose.ui.platform.LocalContext.current
+                    val url = icons[i]
+                    Box(Modifier.fillMaxSize().padding(4.dp).clip(RoundedCornerShape(7.dp))
+                        .background(Frost).selectableTile("Picture ${i + 1}", url == currentAvatarUrl) {
+                            onSelectIcon(url); onDone()
+                        }) {
+                        AsyncImage(remember(url, context) { com.example.ui.components.profileAvatarRequest(context, url) },
+                            null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        if (url == currentAvatarUrl) Icon(Icons.Default.Check, "Selected",
+                            Modifier.align(Alignment.TopEnd).padding(5.dp).background(Ice, CircleShape).size(20.dp), Night)
                     }
                 }
             }
         }
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        // Categories with Smooth Sliding Horizontal Rows of Icons
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(28.dp),
-            contentPadding = PaddingValues(bottom = 48.dp)
-        ) {
-            items(
-                count = ProfileIcons.CATEGORIES.size,
-                key = { ProfileIcons.CATEGORIES[it].id },
-                contentType = { "icon_category_row" }
-            ) { catIdx ->
-                val category = ProfileIcons.CATEGORIES[catIdx]
-                IconCategoryRow(
-                    category = category,
-                    selectedAvatarUrl = currentAvatarUrl,
-                    isFirstCategory = catIdx == 0,
-                    initialFocusRequester = initialFocusRequester,
-                    onRowFocused = {
-                        focusedCategoryIndex = catIdx
-                    },
-                    onSelectIcon = onSelectIcon
-                )
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            horizontalArrangement = Arrangement.End
-        ) {
-            Button(onClick = onDone) {
-                Text("Done", modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp))
-            }
+        Row(Modifier.offset(62.dp, 439.dp).width(835.dp), verticalAlignment = Alignment.CenterVertically) {
+            Label("Up or down changes collection. Press OK to choose.", 14, Modifier.weight(1f), Mist, false)
+            ActionPill("Cancel", action = onDone)
         }
     }
 }
 
-@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-fun IconCategoryRow(
-    category: com.example.ui.components.ProfileIconCategory,
-    selectedAvatarUrl: String?,
-    isFirstCategory: Boolean,
-    initialFocusRequester: FocusRequester,
-    onRowFocused: () -> Unit,
-    onSelectIcon: (String) -> Unit
-) {
-    val cardSize = 92.dp
-    val gap = 14.dp
-    val initialIndex = remember(category.id, selectedAvatarUrl) {
-        category.icons.indexOfFirst { it == selectedAvatarUrl }.coerceAtLeast(0)
-    }
-    var focusedIconIndex by rememberSaveable(category.id) { mutableIntStateOf(initialIndex) }
-    var isRowFocused by remember { mutableStateOf(false) }
-    val keyPacer = remember(category.id) { TvKeyPacer() }
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    val spacingPx = remember(density) { with(density) { (cardSize + gap).toPx() } }
-    val iconSizePx = remember(density) { with(density) { cardSize.roundToPx().coerceAtLeast(1) } }
-    val animatedIndex by animateFloatAsState(
-        targetValue = focusedIconIndex.toFloat(),
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = TvMotion.stiffness(500f),
-            visibilityThreshold = 0.005f
-        ),
-        label = "iconRowSlide_${category.id}"
-    )
-    val context = androidx.compose.ui.platform.LocalContext.current
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        // Category Name on Left
-        Box(
-            modifier = Modifier
-                .width(150.dp)
-                .padding(end = 16.dp),
-            contentAlignment = Alignment.CenterStart
-        ) {
-            Text(
-                text = category.title,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-                color = if (isRowFocused) Color.White else Color(0xFFBBBBBB),
-                lineHeight = 20.sp
-            )
-        }
-
-        // Each row has one stationary focus target. The artwork moves beneath
-        // it, so fast D-pad repeats cannot lose the ring or hit an absent card.
-        BoxWithConstraints(
-            modifier = Modifier
-                .weight(1f)
-                .height(cardSize + 28.dp)
-                .clipToBounds()
-        ) {
-            val visibleCount = (maxWidth / (cardSize + gap)).toInt() + 2
-            Row(
-                modifier = Modifier
-                    .wrapContentWidth(align = Alignment.Start, unbounded = true)
-                    .graphicsLayer { translationX = -animatedIndex * spacingPx }
-                    .padding(vertical = 10.dp, horizontal = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(gap),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                category.icons.forEachIndexed { index, iconUrl ->
-                    val isSelected = iconUrl == selectedAvatarUrl
-                    val showArtwork = index in (focusedIconIndex - 4)..(focusedIconIndex + visibleCount)
-                    val iconRequest = remember(iconUrl, showArtwork, context, iconSizePx) {
-                        if (showArtwork) {
-                            coil.request.ImageRequest.Builder(context)
-                                .data(iconUrl)
-                                .size(iconSizePx, iconSizePx)
-                                .bitmapConfig(Bitmap.Config.RGB_565)
-                                .crossfade(false)
-                                // Avatar icons are shared across many profile flows; using the URL
-                                // as the cache key lets the same icon in different surfaces share
-                                // a single bitmap.
-                                .memoryCacheKey("profile_icon_${iconUrl.hashCode()}")
-                                .memoryCachePolicy(coil.request.CachePolicy.ENABLED)
-                                .diskCachePolicy(coil.request.CachePolicy.ENABLED)
-                                .allowHardware(false)
-                                .build()
-                        } else null
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .size(cardSize)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFF222222))
-                    ) {
-                        if (iconRequest != null) {
-                            AsyncImage(
-                                model = iconRequest,
-                                contentDescription = null,
-                                modifier = Modifier.fillMaxSize(),
-                                contentScale = ContentScale.Crop
-                            )
-                        }
-                        if (isSelected) {
-                            Box(
-                                modifier = Modifier.matchParentSize()
-                                    .border(3.dp, NetflixRed, RoundedCornerShape(10.dp))
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(4.dp)
-                                    .size(18.dp)
-                                    .background(NetflixRed, CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Check,
-                                    contentDescription = "Selected",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(12.dp)
-                                )
-                            }
+fun UpdateProfileLanguageView(selectedLanguage: String, onSelectLanguage: (String) -> Unit, onDone: () -> Unit) {
+    val languages = remember { LANGUAGE_COLUMNS.flatten() }
+    val current = languages.indexOfFirst { it.equals(selectedLanguage, true) }.coerceAtLeast(0)
+    ReelStage {
+        NightSky(Lilac, .78f, .32f, false)
+        val first = initialControl()
+        Column(Modifier.offset(60.dp, 26.dp).width(840.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Wordmark()
+                Kicker("Language", Lilac, Modifier.padding(start = 25.dp))
+            }
+            Spacer(Modifier.height(19.dp))
+            Heading("Choose a language", 30)
+            Spacer(Modifier.height(18.dp))
+            languages.chunked(4).forEachIndexed { row, items ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items.forEachIndexed { col, language ->
+                        val selected = row * 4 + col == current
+                        var focused by remember { mutableStateOf(false) }
+                        val ink = if (focused) Night else if (selected) Lilac else Color.White
+                        Box(Modifier.weight(1f).height(35.dp)
+                            .background(if (focused) Color.White else if (selected) Lilac.copy(.18f) else Frost,
+                                RoundedCornerShape(10.dp))
+                            .then(if (selected) Modifier.focusRequester(first) else Modifier)
+                            .onFocusChanged { focused = it.isFocused }
+                            .tvAction(language, selected) { onSelectLanguage(language); onDone() },
+                            contentAlignment = Alignment.Center) {
+                            Label(if (selected) "✓  $language" else language, 14, color = ink)
                         }
                     }
                 }
+                Spacer(Modifier.height(6.dp))
             }
-
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .offset(x = 4.dp, y = 10.dp)
-                    .size(cardSize)
-                    .then(if (isFirstCategory) Modifier.focusRequester(initialFocusRequester) else Modifier)
-                    .onFocusChanged {
-                        isRowFocused = it.isFocused
-                        if (it.isFocused) onRowFocused()
-                    }
-                    .onPreviewKeyEvent { event ->
-                        when (event.nativeKeyEvent.keyCode) {
-                            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                                if (event.type == KeyEventType.KeyDown &&
-                                    keyPacer.accept(event.nativeKeyEvent.keyCode)) {
-                                    val step = if (event.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1
-                                    focusedIconIndex = (focusedIconIndex + step).coerceIn(0, category.icons.lastIndex)
-                                }
-                                true
-                            }
-                            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
-                            KeyEvent.KEYCODE_NUMPAD_ENTER -> {
-                                if (event.type == KeyEventType.KeyDown) {
-                                    category.icons.getOrNull(focusedIconIndex)?.let(onSelectIcon)
-                                }
-                                true
-                            }
-                            else -> false
-                        }
-                    }
-                    .semantics {
-                        contentDescription = "${category.title}, avatar ${focusedIconIndex + 1} of ${category.icons.size}"
-                        role = Role.Button
-                    }
-                    .focusable()
-                    .then(
-                        if (isRowFocused) Modifier.border(3.dp, Color.White, RoundedCornerShape(10.dp))
-                        else Modifier
-                    )
-            )
+            ActionPill("Cancel", Modifier.align(Alignment.End), Mist, onDone)
         }
     }
 }
 
-// =============================================================================
-// 3. LANGUAGE PICKER VIEW: Exactly matching Image 3 (4 Columns of Languages)
-// =============================================================================
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-fun UpdateProfileLanguageView(
-    selectedLanguage: String,
-    onSelectLanguage: (String) -> Unit,
-    onDone: () -> Unit
-) {
-    val initialFocusRequester = remember { FocusRequester() }
-    val focusLanguage = remember(selectedLanguage) {
-        LANGUAGE_COLUMNS.flatten().firstOrNull { it.equals(selectedLanguage, ignoreCase = true) }
-            ?: LANGUAGE_COLUMNS.first().first()
-    }
-
-    LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(100)
-        try { initialFocusRequester.requestFocus() } catch (_: Exception) {}
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(top = 40.dp, bottom = 32.dp, start = 64.dp, end = 64.dp),
-        verticalArrangement = Arrangement.SpaceBetween
-    ) {
-        Column {
-            Text(
-                text = "Edit profile",
-                fontSize = 32.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color.White
-            )
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Text(
-                text = "Update your language.",
-                fontSize = 15.sp,
-                color = Color(0xFFAAAAAA)
-            )
-
-            Spacer(modifier = Modifier.height(36.dp))
-
-            // 4 Clean Columns of Languages (Matching Image 3)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(32.dp)
-            ) {
-                LANGUAGE_COLUMNS.forEachIndexed { colIndex, columnLanguages ->
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        columnLanguages.forEach { lang ->
-                            val isSelected = lang.equals(selectedLanguage, ignoreCase = true)
-                            var isFocused by remember { mutableStateOf(false) }
-
-                            Surface(
-                                onClick = { onSelectLanguage(lang) },
-                                shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(20.dp)),
-                                colors = ClickableSurfaceDefaults.colors(
-                                    containerColor = if (isSelected) Color.White else Color.Transparent,
-                                    focusedContainerColor = Color.White
-                                ),
-                                scale = ClickableSurfaceDefaults.scale(focusedScale = 1.03f),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .onFocusChanged { isFocused = it.isFocused }
-                                    .then(
-                                        if (lang == focusLanguage) Modifier.focusRequester(initialFocusRequester)
-                                        else Modifier
-                                    )
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 7.dp),
-                                    contentAlignment = Alignment.CenterStart
-                                ) {
-                                    Text(
-                                        text = lang,
-                                        fontSize = 14.sp,
-                                        fontWeight = if (isSelected || isFocused) FontWeight.Bold else FontWeight.Normal,
-                                        color = if (isSelected || isFocused) Color.Black else Color.White
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Bottom Done Button (Pill shape on bottom left)
-        var isDoneFocused by remember { mutableStateOf(false) }
-        Surface(
-            onClick = onDone,
-            shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(24.dp)),
-            colors = ClickableSurfaceDefaults.colors(
-                containerColor = Color(0xFF2A2A2A),
-                focusedContainerColor = Color.White
-            ),
-            modifier = Modifier.onFocusChanged { isDoneFocused = it.isFocused }
-        ) {
-            Box(Modifier.height(48.dp).widthIn(min = 128.dp).padding(horizontal = 36.dp), contentAlignment = Alignment.Center) {
-                Text("Done", color = if (isDoneFocused) Color.Black else Color.White,
-                    fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-            }
-        }
-    }
-}
-
-// =============================================================================
-// 4. TEXT EDITOR FULL SCREEN (For Name & Game Handle with Side-by-Side TV Keyboard)
-// =============================================================================
-@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 fun ProfileTextEditorScreen(
     title: String,
@@ -1217,550 +528,76 @@ fun ProfileTextEditorScreen(
     onSave: (String) -> Unit
 ) {
     var editedText by remember(title, currentText) { mutableStateOf(currentText) }
-    
-    val inputFocusRequester = remember { FocusRequester() }
-    val spaceKeyRequester = remember { FocusRequester() }
-    val backspaceRequester = remember { FocusRequester() }
-    val clearRequester = remember { FocusRequester() }
-    val firstKeyRequester = remember { FocusRequester() }
-    val saveButtonRequester = remember { FocusRequester() }
-    val cancelButtonRequester = remember { FocusRequester() }
 
-    val keyboardKeys = remember {
-        listOf(
-            "a", "b", "c", "d", "e", "f",
-            "g", "h", "i", "j", "k", "l",
-            "m", "n", "o", "p", "q", "r",
-            "s", "t", "u", "v", "w", "x",
-            "y", "z", "1", "2", "3", "4",
-            "5", "6", "7", "8", "9", "0",
-            "-", "_", ".", "'", "&", "!"
-        )
-    }
-
-    LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(100)
-        try { inputFocusRequester.requestFocus() } catch (_: Exception) {}
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(NetflixBlack)
-            .padding(horizontal = 48.dp, vertical = 28.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxSize(),
-            horizontalArrangement = Arrangement.spacedBy(48.dp),
-            verticalAlignment = Alignment.Top
-        ) {
-            // ==========================================
-            // LEFT PANE: Header, Input Field & Action Buttons
-            // ==========================================
-            Column(
-                modifier = Modifier
-                    .weight(1.1f)
-                    .fillMaxHeight(),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                Column {
-                    Text(
-                        text = "PROFILE SETTINGS",
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            color = NetflixRed,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.2.sp
-                        )
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                        color = Color.White
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "Enter a name for this profile or select a suggestion.",
-                        color = Color.White.copy(alpha = 0.7f),
-                        fontSize = 14.sp
-                    )
-                }
-
-                // Interactive TV Text Input Field
-                var isInputFocused by remember { mutableStateOf(false) }
-                Surface(
-                    onClick = { /* Keep focused */ },
-                    shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
-                    colors = ClickableSurfaceDefaults.colors(
-                        containerColor = if (isInputFocused) Color(0xFF1E1E24) else Color(0xFF16161A),
-                        focusedContainerColor = Color(0xFF22222A)
-                    ),
-                    border = ClickableSurfaceDefaults.border(
-                        border = Border(BorderStroke(1.5.dp, Color(0xFF2A2A30))),
-                        focusedBorder = Border(BorderStroke(2.dp, Color.White))
-                    ),
-                    scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .focusRequester(inputFocusRequester)
-                        .focusProperties {
-                            right = spaceKeyRequester
-                            down = saveButtonRequester
-                        }
-                        .onFocusChanged { isInputFocused = it.isFocused }
-                        .onPreviewKeyEvent { keyEvent ->
-                            if (keyEvent.type == KeyEventType.KeyDown) {
-                                when (keyEvent.nativeKeyEvent.keyCode) {
-                                    android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                                        try { spaceKeyRequester.requestFocus() } catch (_: Exception) {}
-                                        true
-                                    }
-                                    android.view.KeyEvent.KEYCODE_DPAD_DOWN -> {
-                                        try { saveButtonRequester.requestFocus() } catch (_: Exception) {}
-                                        true
-                                    }
-                                    android.view.KeyEvent.KEYCODE_DEL -> {
-                                        if (editedText.isNotEmpty()) editedText = editedText.dropLast(1)
-                                        true
-                                    }
-                                    else -> {
-                                        val unicodeChar = keyEvent.nativeKeyEvent.unicodeChar
-                                        if (unicodeChar > 31 && unicodeChar != 127 && editedText.length < maxLength) {
-                                            editedText += unicodeChar.toChar().toString()
-                                            true
-                                        } else false
-                                    }
-                                }
-                            } else false
-                        }
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Person,
-                            contentDescription = null,
-                            tint = if (isInputFocused) Color.White else Color.Gray,
-                            modifier = Modifier.size(20.dp)
-                        )
-
-                        Text(
-                            text = if (editedText.isEmpty()) "Enter profile name" else editedText,
-                            color = if (editedText.isEmpty()) Color.Gray else Color.White,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.weight(1f)
-                        )
-
-                        // Cursor
-                        if (isInputFocused) {
-                            Box(
-                                modifier = Modifier
-                                    .width(2.dp)
-                                    .height(20.dp)
-                                    .background(Color.White)
-                            )
-                        }
-
-                        Text(
-                            text = "${editedText.length}/$maxLength",
-                            color = Color.Gray,
-                            fontSize = 12.sp
-                        )
-                    }
-                }
-
-                // Quick Suggestions Chips
-                if (quickSuggestions.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = "Suggestions",
-                            color = Color.White.copy(alpha = 0.5f),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.sp
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            quickSuggestions.forEach { suggestion ->
-                                var isSuggestionFocused by remember { mutableStateOf(false) }
-                                Surface(
-                                    onClick = { editedText = suggestion },
-                                    shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(16.dp)),
-                                    colors = ClickableSurfaceDefaults.colors(
-                                        containerColor = Color.White.copy(alpha = 0.08f),
-                                        focusedContainerColor = Color.White
-                                    ),
-                                    scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
-                                    modifier = Modifier
-                                        .onFocusChanged { isSuggestionFocused = it.isFocused }
-                                        .focusProperties {
-                                            right = spaceKeyRequester
-                                        }
-                                ) {
-                                    Box(
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = suggestion,
-                                            color = if (isSuggestionFocused) Color.Black else Color.White,
-                                            fontSize = 12.5.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.weight(1f))
-
-                // Action Buttons Row (Save & Cancel)
-                val canSave = allowEmpty || editedText.trim().isNotEmpty()
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Save Button
-                    var isSaveFocused by remember { mutableStateOf(false) }
-                    Surface(
-                        onClick = {
-                            if (canSave) onSave(editedText.trim())
-                        },
-                        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(24.dp)),
-                        colors = ClickableSurfaceDefaults.colors(
-                            containerColor = if (canSave) NetflixRed else Color(0xFF252528),
-                            focusedContainerColor = Color.White
-                        ),
-                        border = ClickableSurfaceDefaults.border(
-                            border = Border(BorderStroke(1.dp, if (canSave) NetflixRed else Color(0xFF3A3A40))),
-                            focusedBorder = Border(BorderStroke(2.dp, Color.White))
-                        ),
-                        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
-                        modifier = Modifier
-                            .height(48.dp)
-                            .focusRequester(saveButtonRequester)
+    val input = initialControl()
+    val suggestionsStart = remember { FocusRequester() }
+    val save = remember { FocusRequester() }
+    val keyboard = remember { FocusRequester() }
+    fun write(value: String) { editedText = (editedText + value).take(maxLength) }
+    fun erase() { editedText = editedText.dropLast(1) }
+    ReelStage(Modifier.hardwareText(::write, ::erase)) {
+        NightSky(Lilac, .75f, .41f, false)
+        Column(Modifier.offset(54.dp, 50.dp).width(416.dp)) {
+            Wordmark()
+            Spacer(Modifier.height(33.dp))
+            Heading(title, 34)
+            Spacer(Modifier.height(26.dp))
+            EntryField(label, "Enter $label", editedText, Icons.Default.Person, true, input, keyboard,
+                below = if (quickSuggestions.isEmpty()) save else suggestionsStart) {}
+            Label("${editedText.length} / $maxLength", 12, Modifier.padding(top = 6.dp).align(Alignment.End), Mist)
+            Spacer(Modifier.height(12.dp))
+            if (quickSuggestions.isNotEmpty()) Kicker("Suggestions", Lilac)
+            val rows = quickSuggestions.chunked(3)
+            rows.forEachIndexed { row, suggestions ->
+                Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    suggestions.forEachIndexed { column, suggestion ->
+                        var active by remember { mutableStateOf(false) }
+                        Box(Modifier.size(131.dp, 33.dp)
+                            .then(if (row == 0 && column == 0) Modifier.focusRequester(suggestionsStart) else Modifier)
                             .focusProperties {
-                                up = inputFocusRequester
-                                right = cancelButtonRequester
+                                if (row == rows.lastIndex) down = save
+                                if (row == 0) up = input
                             }
-                            .semantics(mergeDescendants = true) {
-                                contentDescription = "Save Changes"
-                                role = Role.Button
-                            }
-                            .onFocusChanged { isSaveFocused = it.isFocused }
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .padding(horizontal = 26.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = null,
-                                tint = if (isSaveFocused) Color.Black else if (canSave) Color.White else Color.Gray,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = "Save Changes",
-                                color = if (isSaveFocused) Color.Black else if (canSave) Color.White else Color.Gray,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                            .background(if (active) Color.White else Frost, CircleShape)
+                            .onFocusChanged { active = it.isFocused }.tvAction(suggestion, false) {
+                                editedText = suggestion.take(maxLength)
+                            }, contentAlignment = Alignment.Center) {
+                            Label(suggestion, 13, color = if (active) Night else Color.White)
                         }
-                    }
-
-                    // Cancel Button
-                    var isCancelFocused by remember { mutableStateOf(false) }
-                    Surface(
-                        onClick = onDismiss,
-                        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(24.dp)),
-                        colors = ClickableSurfaceDefaults.colors(
-                            containerColor = Color(0xFF202024),
-                            focusedContainerColor = Color.White
-                        ),
-                        border = ClickableSurfaceDefaults.border(
-                            border = Border(BorderStroke(1.dp, Color(0xFF383840))),
-                            focusedBorder = Border(BorderStroke(2.dp, Color.White))
-                        ),
-                        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
-                        modifier = Modifier
-                            .height(48.dp)
-                            .focusRequester(cancelButtonRequester)
-                            .focusProperties {
-                                left = saveButtonRequester
-                                up = inputFocusRequester
-                                right = spaceKeyRequester
-                            }
-                            .semantics(mergeDescendants = true) {
-                                contentDescription = "Cancel"
-                                role = Role.Button
-                            }
-                            .onFocusChanged { isCancelFocused = it.isFocused }
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .padding(horizontal = 22.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = null,
-                                tint = if (isCancelFocused) Color.Black else Color(0xFFCCCCCC),
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = "Cancel",
-                                color = if (isCancelFocused) Color.Black else Color(0xFFE0E0E0),
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-            }
-
-            // ==========================================
-            // RIGHT PANE: On-Screen TV Keyboard
-            // ==========================================
-            Column(
-                modifier = Modifier
-                    .width(360.dp)
-                    .fillMaxHeight(),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = "ON-SCREEN KEYBOARD",
-                    color = Color.White.copy(alpha = 0.5f),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp,
-                    modifier = Modifier.padding(bottom = 2.dp)
-                )
-
-                // Top Action Row: Space, Backspace & Clear
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    // Space Key
-                    com.example.ui.components.KeyboardKeyButton(
-                        text = "",
-                        customContent = {
-                            Box(
-                                modifier = Modifier
-                                    .width(48.dp)
-                                    .height(5.dp)
-                                    .background(Color.White.copy(alpha = 0.7f), CircleShape)
-                            )
-                        },
-                        modifier = Modifier
-                            .weight(1.5f)
-                            .focusRequester(spaceKeyRequester)
-                            .focusProperties {
-                                left = inputFocusRequester
-                                right = backspaceRequester
-                                down = firstKeyRequester
-                            },
-                        onClick = {
-                            if (editedText.isNotEmpty() && !editedText.endsWith(" ") && editedText.length < maxLength) {
-                                editedText += " "
-                            }
-                        }
-                    )
-
-                    // Backspace Key
-                    com.example.ui.components.KeyboardKeyButton(
-                        text = "",
-                        icon = Icons.AutoMirrored.Default.Backspace,
-                        modifier = Modifier
-                            .weight(1f)
-                            .focusRequester(backspaceRequester)
-                            .focusProperties {
-                                left = spaceKeyRequester
-                                right = clearRequester
-                            },
-                        onClick = {
-                            if (editedText.isNotEmpty()) editedText = editedText.dropLast(1)
-                        }
-                    )
-
-                    // Clear Key
-                    com.example.ui.components.KeyboardKeyButton(
-                        text = "",
-                        icon = Icons.Default.Clear,
-                        modifier = Modifier
-                            .weight(0.8f)
-                            .focusRequester(clearRequester)
-                            .focusProperties {
-                                left = backspaceRequester
-                            },
-                        onClick = { editedText = "" }
-                    )
-                }
-
-                // 6-Column Grid of Keys
-                LazyVerticalGrid(
-                    columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(6),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    itemsIndexed(keyboardKeys, key = { _, k -> "edit_key_$k" }) { index, keyChar ->
-                        val isLeftEdge = index % 6 == 0
-                        val isTopRow = index < 6
-
-                        val keyModifier = when {
-                            index == 0 -> Modifier.focusRequester(firstKeyRequester).focusProperties {
-                                up = spaceKeyRequester
-                                left = inputFocusRequester
-                            }
-                            isLeftEdge -> Modifier.focusProperties {
-                                left = inputFocusRequester
-                            }
-                            isTopRow -> Modifier.focusProperties {
-                                up = spaceKeyRequester
-                            }
-                            else -> Modifier
-                        }
-
-                        com.example.ui.components.KeyboardKeyButton(
-                            text = keyChar,
-                            modifier = keyModifier,
-                            onClick = {
-                                if (editedText.length < maxLength) {
-                                    editedText += keyChar
-                                }
-                            }
-                        )
                     }
                 }
             }
         }
+        Row(Modifier.offset(54.dp, 442.dp), horizontalArrangement = Arrangement.spacedBy(15.dp)) {
+            val canSave = allowEmpty || editedText.isNotBlank()
+            ActionPill("Save Changes", Modifier.focusRequester(save), color = if (canSave) Ice else Mist) { if (canSave) onSave(editedText.trim()) }
+            ActionPill("Cancel", color = Mist, action = onDismiss)
+        }
+        ReelKeyboard(keyboard, input, label, false, ::write, ::erase) { editedText = "" }
     }
 }
 
-// =============================================================================
-// 5. DELETE PROFILE CONFIRMATION FULL SCREEN
-// =============================================================================
-@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-fun DeleteProfileConfirmScreen(
-    profileName: String,
-    onDismiss: () -> Unit,
-    onConfirmDelete: () -> Boolean
-) {
-    val focusRequester = remember { FocusRequester() }
-    var deleteError by remember { mutableStateOf(false) }
-
-    LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(100)
-        try { focusRequester.requestFocus() } catch (_: Exception) {}
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(NetflixBlack)
-            .padding(horizontal = 64.dp, vertical = 48.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
-            modifier = Modifier
-                .width(520.dp)
-                .background(Color(0xFF1B1B1B), RoundedCornerShape(16.dp))
-                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
-                .padding(36.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(64.dp)
-                    .background(NetflixRed.copy(alpha = 0.2f), CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(imageVector = Icons.Default.Warning, contentDescription = null, tint = NetflixRed, modifier = Modifier.size(36.dp))
-            }
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            Text(
-                text = "Delete Profile?",
-                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                color = Color.White
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Text(
-                text = "Are you sure you want to delete '$profileName'? This profile's viewing history and ratings will be removed. This action cannot be undone.",
-                style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
-                color = Color.LightGray,
-                textAlign = TextAlign.Center
-            )
-
-            Spacer(modifier = Modifier.height(28.dp))
-
-            if (deleteError) {
-                Text("Could not delete this profile. Please try again.", color = NetflixRed, fontSize = 13.sp)
-                Spacer(Modifier.height(10.dp))
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Button(
-                    onClick = onDismiss,
-                    modifier = Modifier.weight(1f).focusRequester(focusRequester),
-                    colors = ButtonDefaults.colors(
-                        containerColor = Color.White.copy(alpha = 0.1f),
-                        contentColor = Color.White,
-                        focusedContainerColor = Color.White,
-                        focusedContentColor = Color.Black
-                    ),
-                    shape = ButtonDefaults.shape(RoundedCornerShape(6.dp))
-                ) {
-                    Text("Cancel", modifier = Modifier.padding(vertical = 10.dp), fontWeight = FontWeight.Bold)
-                }
-
-                Button(
-                    onClick = { deleteError = !onConfirmDelete() },
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.colors(
-                        containerColor = NetflixRed,
-                        contentColor = Color.White,
-                        focusedContainerColor = Color(0xFFB81D24),
-                        focusedContentColor = Color.White
-                    ),
-                    shape = ButtonDefaults.shape(RoundedCornerShape(6.dp))
-                ) {
-                    Text("Delete", modifier = Modifier.padding(vertical = 10.dp), fontWeight = FontWeight.Bold)
-                }
+fun DeleteProfileConfirmScreen(profileName: String, onDismiss: () -> Unit, onConfirmDelete: () -> Boolean) {
+    val first = initialControl()
+    var failed by remember { mutableStateOf(false) }
+    ReelStage {
+        NightSky(Coral, .5f, .55f, false)
+        Column(Modifier.align(Alignment.Center).width(510.dp), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(19.dp)) {
+            Icon(Icons.Default.DeleteOutline, null, Modifier.size(45.dp), Coral)
+            Heading("Delete profile?", 34)
+            Text("Deleting $profileName permanently removes this profile’s viewing history and ratings.",
+                color = Color.White, fontSize = 16.sp, textAlign = TextAlign.Center)
+            if (failed) Label("Could not delete this profile. Try again.", 14, color = Coral)
+            Row(horizontalArrangement = Arrangement.spacedBy(15.dp)) {
+                ActionPill("Cancel", Modifier.focusRequester(first), Mist, onDismiss)
+                ActionPill("Delete", color = Coral) { failed = !onConfirmDelete() }
             }
         }
     }
 }
 
-// =============================================================================
-// 6. PROFILE PIN EDITOR SCREEN
-// =============================================================================
 @Composable
 fun ProfilePinEditorScreen(
     profileName: String,

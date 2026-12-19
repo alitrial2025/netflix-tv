@@ -14,5 +14,6 @@ internal fun seekPreviewIndex(cues: List<ThumbnailCue>, timeMs: Long): Int {
     return high.coerceIn(0, cues.lastIndex)
 }
 
-internal fun seekPreviewWindowStart(index: Float, count: Int): Float =
-    (index - 1f).coerceIn(0f, (count - 3).coerceAtLeast(0).toFloat())
+// Anchor is the integer part of the animated position, independent of the target.
+internal fun sceneWindow(anchor: Int, count: Int): IntRange =
+    maxOf(0, anchor - 4)..minOf(count - 1, anchor + 5)

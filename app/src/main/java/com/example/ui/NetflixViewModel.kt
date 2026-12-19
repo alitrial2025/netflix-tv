@@ -3647,6 +3647,10 @@ class NetflixViewModel(application: Application) : AndroidViewModel(application)
         return repository.getCachedBillboardMeta(movieId)
     }
 
+    suspend fun titleCredits(movie: Movie) = movie.id.toLongOrNull()?.let {
+        repository.titleCredits(if (movie.isSeriesContent()) "tv" else "movie", it)
+    }
+
     suspend fun fetchBillboardMeta(movie: Movie): com.example.data.TmdbBillboardMeta? {
         return repository.fetchBillboardMeta(
             itemId = movie.id.toLongOrNull() ?: 0L,

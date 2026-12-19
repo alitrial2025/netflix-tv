@@ -6,6 +6,9 @@ import com.example.api.TmdbClient
 import com.example.api.TmdbItemDto
 import com.example.model.Movie
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 
@@ -58,6 +61,14 @@ class TmdbRepository {
         imdbIds.resolve(mediaKind, itemId)
 
     companion object {
+        // Reuse alternate artwork from the existing logo response. Never start another metadata request per poster.
+        private val alternateArt = kotlinx.coroutines.flow.MutableStateFlow<Map<Pair<Boolean, String>, List<String>>>(emptyMap())
+
+        fun otherBackdrop(movie: Movie, isTv: Boolean) = alternateArt.map { art ->
+            art[isTv to movie.id]?.firstOrNull { !movie.backdropUrl.endsWith(it) }
+                ?.let { "https://image.tmdb.org/t/p/w780/" + it.trimStart('/') }
+        }.distinctUntilChanged()
+
         private val logoCache = java.util.concurrent.ConcurrentHashMap<String, String>()
         private val billboardMetaCache = java.util.concurrent.ConcurrentHashMap<String, TmdbBillboardMeta>()
 
@@ -212,6 +223,12 @@ class TmdbRepository {
             } else {
                 TmdbClient.instance.getMovieImages(itemId, apiKey)
             }
+            val stills = response.backdrops.asSequence().filter { it.iso == null }
+                .map { it.filePath }.filter { it.isNotBlank() }.take(3).toList()
+            if (stills.isNotEmpty()) alternateArt.update { current ->
+                val keep = if (current.size >= 96) current - current.keys.first() else current
+                keep + ((isTv to key) to stills)
+            }
             val logo = response.logos.firstOrNull { it.iso == "en" } ?: response.logos.firstOrNull()
             logo?.filePath?.let {
                 val cleanPath = if (it.startsWith("/")) it else "/$it"
@@ -249,6 +266,17 @@ class TmdbRepository {
             trendingRank = trendingRank
         )
         billboardMetaCache[key] = updated
+    }
+
+    suspend fun titleCredits(media: String, id: Long): com.example.api.TmdbTitleCredits? {
+        return try {
+            TmdbClient.instance.getTitleCredits(media, id, apiKey)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Credits are optional. The main metadata and playback remain available offline.
+            null
+        }
     }
 
     suspend fun fetchBillboardMeta(itemId: Long, isTv: Boolean, currentTitle: String = ""): TmdbBillboardMeta? {
@@ -556,7 +584,10 @@ class TmdbRepository {
         if (query.isBlank()) return emptyList()
         return try {
             val rawResults = TmdbClient.instance.searchMulti(apiKey, query).results
-            mapToMovies(rawResults)
+            val titles = rawResults.flatMap { item ->
+                if (item.mediaType == "person") item.knownFor else listOf(item)
+            }.distinctBy { it.mediaType to it.id }
+            mapToMovies(titles)
         } catch (e: Exception) {
             emptyList()
         }
