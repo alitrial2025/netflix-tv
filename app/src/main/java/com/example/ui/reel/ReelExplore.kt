@@ -40,6 +40,22 @@ internal fun exploreStride(count: Int): Int {
 internal fun exploreIndex(x: Int, y: Int, stride: Int, count: Int): Int =
     Math.floorMod(x.toLong() + y.toLong() * stride, count.toLong()).toInt()
 
+// Keep the four directional neighbors on short lists. If a vertical step is
+// identical to a horizontal one, show that neighbor just once at rest.
+internal fun exploreVisibility(dx: Float, dy: Float, count: Int, stride: Int): Float {
+    val ax = abs(dx)
+    val ay = abs(dy)
+    val edge = ((1.86f - maxOf(ax, ay)) / .7f).coerceIn(0f, 1f)
+    if (count >= 13) return edge
+    val mask = when {
+        count == 1 -> expansion(ax + ay)
+        count == 2 -> expansion(ay) * expansion((-dx).coerceAtLeast(0f))
+        stride == 1 -> expansion(ay)
+        else -> expansion(minOf(ax, ay))
+    }
+    return edge * mask
+}
+
 @Composable
 internal fun ReelExplore(vm: NetflixViewModel, seed: Movie, catalog: List<Movie>, lowMemory: Boolean,
                          back: () -> Unit, details: (Movie) -> Unit) {
@@ -78,10 +94,11 @@ internal fun ReelExplore(vm: NetflixViewModel, seed: Movie, catalog: List<Movie>
         val cols = if (single) 0..0 else left - 1..left + 2
         val rows = if (single) 0..0 else top - 1..top + 2
         for (row in rows) for (col in cols) {
+            val visible = exploreVisibility((col - x).toFloat(), (row - y).toFloat(), movies.size, stride) > 0f
             val item = at(col, row)
             val active = col == x && row == y
             key(col, row, item.identity) {
-                ExploreTile(item, vm, col, row, travelX, travelY, active) {
+                ExploreTile(item, vm, col, row, travelX, travelY, movies.size, stride, visible, active) {
                     if (col == x && row == y) details(item)
                     else { x = col; y = row }
                 }
@@ -129,7 +146,8 @@ private fun ExploreBackdrop(movie: Movie, lowMemory: Boolean, x: State<Float>, y
 
 @Composable
 private fun ExploreTile(movie: Movie, vm: NetflixViewModel, col: Int, row: Int,
-                        x: State<Float>, y: State<Float>, active: Boolean, click: () -> Unit) {
+                        x: State<Float>, y: State<Float>, count: Int, stride: Int,
+                        visible: Boolean, active: Boolean, click: () -> Unit) {
     val shape = RoundedCornerShape(15.dp)
     Box(Modifier.offset(324.dp, 183.dp).size(312.dp, 174.dp).graphicsLayer {
         val dx = col - x.value
@@ -140,10 +158,9 @@ private fun ExploreTile(movie: Movie, vm: NetflixViewModel, col: Int, row: Int,
         rotationZ = -dx * dy * 2.4f
         scaleX = .74f + .26f * focus
         scaleY = scaleX
-        val fade = ((1.86f - maxOf(abs(dx), abs(dy))) / .7f).coerceIn(0f, 1f)
-        alpha = fade * (.78f + .22f * focus)
+        alpha = exploreVisibility(dx, dy, count, stride) * (.78f + .22f * focus)
     }.clip(shape).background(Night).border(1.dp, Frost, shape)
-        .selectableTile(movie.title, active, click)) {
+        .then(if (visible) Modifier.selectableTile(movie.title, active, click) else Modifier)) {
         ReelImage(movie.backdropUrl.ifBlank { movie.posterUrl }, Modifier.fillMaxSize(), 480)
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
             0f to Color.Transparent, .45f to Color.Transparent, 1f to Color.Black.copy(.86f))))

@@ -4,6 +4,21 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ReelExploreTest {
+    @Test fun aSettledScreenHasNoRepeatedTitlesEvenForShortLists() {
+        for (count in 1..1024) {
+            val stride = exploreStride(count)
+            val seen = mutableSetOf<Int>()
+            for (x in -2..2) for (y in -2..2) {
+                if (exploreVisibility(x.toFloat(), y.toFloat(), count, stride) > 0f) {
+                    val index = exploreIndex(x, y, stride, count)
+                    check(seen.add(index)) { "Repeated title for catalog size $count" }
+                }
+            }
+            assertEquals(0, exploreIndex(0, 0, stride, count))
+            check(0 in seen)
+        }
+    }
+
     @Test fun everyDirectionVisitsEveryTitleBeforeRepeating() {
         for (count in (1..200) + listOf(997, 4096)) {
             val stride = exploreStride(count)
