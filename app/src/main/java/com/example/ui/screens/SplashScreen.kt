@@ -199,7 +199,17 @@ fun SplashScreen(
             .background(NetflixBlack),
         contentAlignment = Alignment.Center
     ) {
-        // Container for GPU-accelerated sliding & scaling
+        com.example.ui.reel.NightSky(com.example.ui.reel.Lilac, .5f, .5f, false)
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            val radius = size.minDimension * .33f
+            val ring = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx())
+            drawCircle(Color.White.copy(.22f), radius, style = ring)
+            drawCircle(Color.White.copy(.12f), radius * 1.38f, style = ring)
+            val angle = Math.PI * (wipeProgress.value * 1.6 + .35)
+            val radial = androidx.compose.ui.geometry.Offset(kotlin.math.cos(angle).toFloat(), kotlin.math.sin(angle).toFloat())
+            drawCircle(com.example.ui.reel.Ice, 4.dp.toPx(), center + radial * radius)
+        }
+
         Box(
             modifier = Modifier
                 .graphicsLayer {
@@ -219,6 +229,7 @@ fun SplashScreen(
                     .height(76.dp)
                     .onSizeChanged { logoSize = it }
                     .graphicsLayer {
+                        compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
                         alpha = (1f - crossfadeAlpha.value).coerceIn(0f, 1f)
                     }
                     .drawWithContent {
@@ -246,8 +257,8 @@ fun SplashScreen(
                             reusableWipePath.lineTo(size.width + 4f, size.height + 4f)
                             reusableWipePath.close()
 
-                            // Draw black cover polygon over wiped letters - 100% hardware accelerated
-                            drawPath(reusableWipePath, NetflixBlack)
+                            // Clear the letters inside the logo layer so the sky stays visible.
+                            drawPath(reusableWipePath, Color.Transparent, blendMode = androidx.compose.ui.graphics.BlendMode.Clear)
                         }
                     }
             )
@@ -288,8 +299,7 @@ fun SplashScreen(
             }
         }
 
-        // The Spinner below the logo
-        com.example.ui.components.NetflixSpinner(
+        if (startupError == null) com.example.ui.components.NetflixSpinner(
             modifier = Modifier
                 .offset(y = 100.dp)
                 .graphicsLayer {

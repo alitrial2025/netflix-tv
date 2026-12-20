@@ -14,6 +14,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import com.example.ui.reel.Night
+import com.example.ui.reel.Ice
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
@@ -29,17 +32,26 @@ fun AdaptiveFeaturePanel(television: Boolean, title: String, onDismiss: () -> Un
     if (television) {
         Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Box(Modifier.fillMaxSize()) {
-                Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = .4f)).clickable(onClick = onDismiss))
+                Box(Modifier.matchParentSize().background(Brush.horizontalGradient(listOf(Night.copy(.23f), Night.copy(.88f)))).clickable(onClick = onDismiss))
                 var entered by remember { mutableStateOf(false) }
                 LaunchedEffect(Unit) { entered = true }
                 AnimatedVisibility(entered, modifier = Modifier.align(Alignment.CenterEnd),
-                    enter = slideInHorizontally(tween(180)) { it } + fadeIn(tween(180))) {
+                    enter = slideInHorizontally(tween(235)) { it / 2 } + fadeIn(tween(180))) {
                     Surface(modifier = modifier.fillMaxHeight().fillMaxWidth(.46f).widthIn(max = 520.dp)
                         .semantics { paneTitle = title }.testTag("feature_side_panel"),
-                        color = Color(0xFF17191D), contentColor = Color.White,
+                        color = Night, contentColor = Color.White,
                         shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp),
                         border = BorderStroke(1.dp, Color.White.copy(alpha = .16f))) {
-                        Column(Modifier.fillMaxSize().padding(20.dp), content = content)
+                        MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(
+                            primary = Ice, onPrimary = Night, surface = Night, onSurface = Color.White
+                        )) {
+                            Column(Modifier.fillMaxSize().background(Brush.verticalGradient(
+                                listOf(Color(0xFF193144), Night, Color(0xFF101529)))).padding(22.dp)) {
+                                Box(Modifier.width(44.dp).height(3.dp).background(Ice, RoundedCornerShape(3.dp)))
+                                Spacer(Modifier.height(7.dp))
+                                content()
+                            }
+                        }
                     }
                 }
             }

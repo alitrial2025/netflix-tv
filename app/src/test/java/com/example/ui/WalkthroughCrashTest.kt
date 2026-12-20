@@ -4,8 +4,7 @@ import android.app.Application
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Rule
 import org.junit.Test
@@ -27,8 +26,12 @@ class WalkthroughCrashTest {
             ProfileSetupWalkthroughScreen(viewModel = NetflixViewModel(app), onComplete = {}, onCancel = {})
         }
         
-        // Verify profile setup walkthrough screen rendered successfully without crashing
-        composeTestRule.onNodeWithText("Who will be watching?").assertExists()
-        composeTestRule.onNodeWithText("Step 1: Setup Profile Identity").assertExists()
+        composeTestRule.onNodeWithText("Make it yours").assertExists()
+        composeTestRule.onNodeWithContentDescription("Continue").performClick()
+        composeTestRule.onNodeWithText("Viewing preferences").assertExists()
+        composeTestRule.onNodeWithContentDescription("Language").performClick()
+        composeTestRule.onNodeWithContentDescription("Français").performClick()
+        composeTestRule.onNodeWithText("Viewing preferences").assertExists()
+        composeTestRule.onNodeWithText("Français", useUnmergedTree = true).assertExists()
     }
 }

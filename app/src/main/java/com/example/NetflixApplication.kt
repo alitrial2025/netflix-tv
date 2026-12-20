@@ -111,10 +111,10 @@ class NetflixApplication : Application(), ImageLoaderFactory, Configuration.Prov
                     .readTimeout(12, TimeUnit.SECONDS)
                     .writeTimeout(12, TimeUnit.SECONDS)
                     .addInterceptor { chain ->
-                        val req = chain.request().newBuilder()
-                            .header("User-Agent", "NetflixProTV/1.0 (Android TV)")
-                            .build()
-                        chain.proceed(req)
+                        // Storyboard servers can require the same user agent as playback.
+                        val req = chain.request()
+                        chain.proceed(if (req.header("User-Agent") != null) req else req.newBuilder()
+                            .header("User-Agent", "NetflixProTV/1.0 (Android TV)").build())
                     }
                     .build()
             }

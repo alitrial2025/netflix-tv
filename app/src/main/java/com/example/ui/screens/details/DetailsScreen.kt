@@ -21,8 +21,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.KeyEventType
@@ -33,7 +31,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -52,6 +50,7 @@ import com.example.model.isSeriesContent
 import com.example.model.catalogMediaKind
 import com.example.model.playbackMediaId
 import com.example.ui.NetflixViewModel
+import com.example.ui.reel.ReelDetails
 import com.example.ui.theme.NetflixBlack
 import com.example.ui.util.FocusedPreviewPolicy
 import com.example.ui.util.TvMotion
@@ -78,7 +77,8 @@ fun DetailsScreen(
     onPlayMovie: (Movie, Int, Int, String) -> Unit,
     onPlayTrailer: (Movie, Int, Int, String) -> Unit,
     onNavigateToDetails: (Movie) -> Unit,
-    viewModel: NetflixViewModel
+    viewModel: NetflixViewModel,
+    onHomePage: (String) -> Unit = { onBack() }
 ) {
     val movieKey = movie.playbackMediaId(1, 1)
     DisposableEffect(viewModel) {
@@ -112,27 +112,18 @@ fun DetailsScreen(
     val displayMovie = remember(movie, detailsBillboardMeta) {
         com.example.ui.components.BillboardCalloutGenerator.enrichMovieWithMeta(movie, detailsBillboardMeta)
     }
-    val extraInfo = remember(displayMovie, detailsBillboardMeta) {
-        getMovieExtraInfo(displayMovie, detailsBillboardMeta)
+    val titleCredits by produceState<com.example.api.TmdbTitleCredits?>(null, movieKey) {
+        value = viewModel.titleCredits(movie)
     }
-    val calloutBadges = remember(
-        displayMovie,
-        detailsBillboardMeta,
-        selectedProfile,
-        likedMovieIds,
-        myListMovieIds
-    ) {
-        com.example.ui.components.BillboardCalloutGenerator.resolveBadges(
-            movie = displayMovie,
-            meta = detailsBillboardMeta,
-            favoriteGenres = selectedProfile?.favoriteGenres.orEmpty(),
-            likedMovies = viewModel.getLikedMoviesSnapshot(),
-            watchedMovies = viewModel.watchHistoryMovies.value,
-            inMyList = isMyListAdded,
-            rotationSlot = 0
+    val extraInfo = remember(displayMovie, detailsBillboardMeta, titleCredits) {
+        val base = getMovieExtraInfo(displayMovie, detailsBillboardMeta)
+        val people = titleCredits?.credits
+        val directors = if (isTvSeries) titleCredits?.creators else people?.crew?.filter { it.job == "Director" }
+        base.copy(
+            cast = people?.cast.orEmpty().take(12).joinToString { it.name }.ifBlank { base.cast },
+            director = directors.orEmpty().joinToString { it.name }.ifBlank { base.director }
         )
     }
-
     var activeTabName by remember(movie.id, isTvSeries) {
         mutableStateOf(if (isTvSeries) "Episodes" else "Details")
     }
@@ -177,7 +168,6 @@ fun DetailsScreen(
     val selectedSubLang by viewModel.selectedSubtitleLanguage.collectAsStateWithLifecycle()
     var streamCaptions by remember(movie.id) { mutableStateOf<List<Caption>>(emptyList()) }
     var showUpgradeModal by remember(movie.id) { mutableStateOf(false) }
-    val coroutineScope = rememberCoroutineScope()
 
     var currentDetailsLogoUrl by remember(movie.id) {
         mutableStateOf(movie.logoUrl ?: viewModel.getCachedLogo(movie.id))
@@ -230,7 +220,7 @@ fun DetailsScreen(
 
     var showModalScreen by remember(movie.id) { mutableStateOf(false) }
     LaunchedEffect(movieKey, showModalScreen, activeTabName, isKidContent, isTvSeries) {
-        if (!showModalScreen || activeTabName != "More like this") return@LaunchedEffect
+        if (activeTabName != "More like this") return@LaunchedEffect
         viewModel.categoryRows.collect { rows ->
             recommendations = withContext(Dispatchers.Default) {
                 selectDetailsRecommendations(rows.flatMap { it.second }, movie, isKidContent)
@@ -241,9 +231,6 @@ fun DetailsScreen(
     var lastFocusedSourceRequester by remember(movie.id) { mutableStateOf<FocusRequester?>(null) }
 
     val playButtonRequester = remember { FocusRequester() }
-    val myListButtonRequester = remember { FocusRequester() }
-    val likeButtonRequester = remember { FocusRequester() }
-    val removeButtonRequester = remember { FocusRequester() }
     val tabRowRequester = remember { FocusRequester() }
     val modalUpRequester = remember { FocusRequester() }
 
@@ -426,12 +413,12 @@ fun DetailsScreen(
 
     LaunchedEffect(showModalScreen) {
         if (showModalScreen) {
-            delay(320)
+            withFrameNanos { }
             try { modalUpRequester.requestFocus() } catch (e: Exception) {
                 android.util.Log.w("DetailsScreen", "modalUpRequester.requestFocus failed", e)
             }
         } else if (lastModalCloseTime > 0L) {
-            delay(240)
+            withFrameNanos { }
             val toFocus = lastFocusedSourceRequester ?: playButtonRequester
             try { toFocus.requestFocus() } catch (e: Exception) {
                 try { playButtonRequester.requestFocus() } catch (_: Exception) {}
@@ -440,20 +427,14 @@ fun DetailsScreen(
     }
 
     var focusSettleKey by remember(movie.id) { mutableIntStateOf(0) }
-    LaunchedEffect(focusSettleKey) {
-        if (focusSettleKey == 0) {
+    LaunchedEffect(movieKey, focusSettleKey) {
+        if (showModalScreen || showUpgradeModal) return@LaunchedEffect
+        withFrameNanos { }
+        if (!showModalScreen && !showUpgradeModal) {
             try {
-                androidx.compose.runtime.withFrameNanos { /* lay out the controls first */ }
                 playButtonRequester.requestFocus()
-            } catch (e: Exception) {
-                android.util.Log.w("DetailsScreen", "initial playButtonRequester.requestFocus failed", e)
-            }
-        } else {
-            try {
-                androidx.compose.runtime.withFrameNanos { /* commit first frame */ }
-                playButtonRequester.requestFocus()
-            } catch (e: Exception) {
-                android.util.Log.w("DetailsScreen", "resume playButtonRequester.requestFocus failed", e)
+            } catch (e: IllegalStateException) {
+                android.util.Log.w("DetailsScreen", "Cannot focus play on entry", e)
             }
         }
     }
@@ -515,7 +496,8 @@ fun DetailsScreen(
                     val keyCode = keyEvent.nativeKeyEvent.keyCode
                     if (!isUiVisible) {
                         isUiVisible = true
-                        return@onPreviewKeyEvent true
+                        // The first arrow both reveals the controls and moves focus.
+                        if (keyCode !in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT) return@onPreviewKeyEvent true
                     }
                     if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_ESCAPE) {
                         handleBack()
@@ -585,164 +567,41 @@ fun DetailsScreen(
                 model = posterRequest,
                 contentDescription = movie.title,
                 modifier = Modifier
-                    .fillMaxSize()
+                    .align(Alignment.TopEnd)
+                    .fillMaxWidth(.71f)
+                    .fillMaxHeight(.73f)
                     .graphicsLayer { alpha = posterAlphaState.value },
                 contentScale = ContentScale.Crop
             )
         }
 
-        // 3. Cinematic Multi-Layer Gradient Overlays for Details Screen
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            Color.Black.copy(alpha = 0.35f)
-                        ),
-                        radius = 1800f
-                    )
-                )
+        // Leave the shared video surface mounted when the controls fade away.
+        ReelDetails(
+            vm = viewModel, movie = displayMovie, info = extraInfo, logo = currentDetailsLogoUrl, credits = titleCredits,
+            progress = displayContinueWatchingData, saved = isMyListAdded, liked = isLiked,
+            season = currentSeason, episode = currentEpisode, episodes = episodesList,
+            loading = episodesLoading, recommendations = recommendations,
+            playFocus = playButtonRequester, tabsFocus = tabRowRequester, onBack = ::handleBack,
+            onHomePage = { page ->
+                viewModel.releaseSharedPlayback(playbackOwner)
+                onHomePage(page)
+            },
+            onPlay = { number, name, trailer -> launchPlayer(movie, currentSeason, number, name, trailer) },
+            onClear = {
+                viewModel.deletePlaybackProgress(movie.id)
+                continueWatchingData = null
+            },
+            onUpgrade = { showUpgradeModal = true },
+            onRelated = onNavigateToDetails,
+            onRetry = { episodesRetry++ },
+            onOpen = { tab ->
+                lastFocusedSourceRequester = tabRowRequester
+                activeTabName = tab
+                showModalScreen = true
+            },
+            onTopic = { if (!showModalScreen) activeTabName = it },
+            modifier = Modifier.graphicsLayer { alpha = uiAlpha * entranceProgressProvider() }
         )
-
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer { alpha = uiAlpha }
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.horizontalGradient(
-                            colorStops = arrayOf(
-                                0.00f to Color(0xFF040406).copy(alpha = 0.98f),
-                                0.30f to Color(0xFF060608).copy(alpha = 0.94f),
-                                0.48f to Color(0xFF08080C).copy(alpha = 0.84f),
-                                0.62f to Color(0xFF0A0A10).copy(alpha = 0.58f),
-                                0.78f to Color.Black.copy(alpha = 0.25f),
-                                1.00f to Color.Transparent
-                            )
-                        )
-                    )
-            )
-
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colorStops = arrayOf(
-                                0.00f to Color.Black.copy(alpha = 0.85f),
-                                0.16f to Color.Black.copy(alpha = 0.40f),
-                                0.35f to Color.Transparent,
-                                0.55f to Color.Transparent,
-                                0.75f to Color.Black.copy(alpha = 0.65f),
-                                1.00f to Color(0xFF050507).copy(alpha = 0.98f)
-                            )
-                        )
-                    )
-            )
-
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.radialGradient(
-                            colorStops = arrayOf(
-                                0.00f to Color(0xFFE50914).copy(alpha = 0.09f),
-                                0.28f to Color(0xFF630B12).copy(alpha = 0.05f),
-                                0.55f to Color(0xFF14080B).copy(alpha = 0.02f),
-                                1.00f to Color.Transparent
-                            ),
-                            center = Offset(140f, 200f),
-                            radius = 950f
-                        )
-                    )
-            )
-        }
-
-        // 4. Details Screen Content
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer { alpha = uiAlpha }
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 40.dp, vertical = 24.dp),
-                verticalArrangement = Arrangement.SpaceBetween
-            ) {
-                DetailsHeaderRow()
-
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(top = 16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    DetailsLeftInfoColumn(
-                        modifier = Modifier
-                            .weight(0.58f)
-                            .fillMaxHeight()
-                            .padding(bottom = 12.dp),
-                        movie = displayMovie,
-                        extraInfo = extraInfo,
-                        currentDetailsLogoUrl = currentDetailsLogoUrl,
-                        isKidContent = isKidContent,
-                        isTvSeries = isTvSeries,
-                        continueWatchingData = displayContinueWatchingData,
-                        continueWatchingList = continueWatchingList,
-                        currentSeason = currentSeason,
-                        currentEpisode = currentEpisode,
-                        isMyListAdded = isMyListAdded,
-                        isLiked = isLiked,
-                        entranceProgressProvider = entranceProgressProvider,
-                        playButtonRequester = playButtonRequester,
-                        myListButtonRequester = myListButtonRequester,
-                        likeButtonRequester = likeButtonRequester,
-                        removeButtonRequester = removeButtonRequester,
-                        tabRowRequester = tabRowRequester,
-                        exoPlayer = exoPlayer,
-                        viewModel = viewModel,
-                        onPlayClick = { playSeason, playEpisode, playEpName ->
-                            launchPlayer(movie, playSeason, playEpisode, playEpName)
-                        },
-                        onTrailerClick = { s, e, name -> launchPlayer(movie, s, e, name, trailer = true) },
-                        onClearProgress = {
-                            continueWatchingData = null
-                        },
-                        onShowUpgradeModal = { showUpgradeModal = true }
-                    )
-
-                    DetailsRightTriviaColumn(
-                        modifier = Modifier
-                            .weight(0.42f)
-                            .fillMaxHeight()
-                            .padding(start = 32.dp, bottom = 20.dp),
-                        extraInfo = extraInfo,
-                        calloutBadges = calloutBadges,
-                        entranceProgressProvider = entranceProgressProvider
-                    )
-                }
-
-                DetailsBottomTabsRow(
-                    isTvSeries = isTvSeries,
-                    entranceProgressProvider = entranceProgressProvider,
-                    tabRowRequester = tabRowRequester,
-                    playButtonRequester = playButtonRequester,
-                    onTabClick = { tabName ->
-                        lastFocusedSourceRequester = tabRowRequester
-                        activeTabName = tabName
-                        showModalScreen = true
-                    }
-                )
-            }
-        }
 
         AnimatedVisibility(
             visible = showModalScreen,

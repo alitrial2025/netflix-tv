@@ -12,7 +12,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -21,8 +20,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -30,13 +27,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Surface
-import coil.compose.AsyncImage
-import com.example.ui.theme.NetflixBlack
+import com.example.ui.reel.*
 import kotlinx.coroutines.delay
 
 /** A compact TV keypad with every D-pad destination attached to a real button. */
@@ -85,8 +80,7 @@ fun ProfilePinEntryScreen(
         }
     }
 
-    BoxWithConstraints(
-        Modifier.fillMaxSize().background(NetflixBlack)
+    ReelStage(Modifier.fillMaxSize()
             .onPreviewKeyEvent { event ->
                 val code = event.nativeKeyEvent.keyCode
                 val digit = when (code) {
@@ -106,47 +100,24 @@ fun ProfilePinEntryScreen(
                     // OK belongs to the focused keypad/action button.
                     false
                 }
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        val compact = maxHeight < 440.dp
-        val keyHeight = if (compact) 36.dp else 46.dp
-        Row(
-            Modifier.padding(horizontal = 32.dp, vertical = if (compact) 16.dp else 20.dp)
-                .widthIn(max = 740.dp).fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
-                .background(NetflixBlack)
-                .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(22.dp))
-                .padding(if (compact) 16.dp else 28.dp),
-            horizontalArrangement = Arrangement.spacedBy(32.dp),
+            }) {
+        NightSky(Lilac, .76f, .46f, false)
+        Box(Modifier.offset(54.dp, 37.dp)) { Wordmark() }
+        val keyHeight = 55.dp
+        Row(Modifier.align(Alignment.Center).width(761.dp),
+            horizontalArrangement = Arrangement.spacedBy(91.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                val context = LocalContext.current
-                val avatarRequest = remember(context, avatarUrl) {
-                    avatarUrl?.takeIf { it.isNotBlank() }?.let { profileAvatarRequest(context, it) }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Portrait(profileName, avatarUrl, Lilac, 62)
+                    Label(profileName, 18, color = Mist)
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(
-                        Modifier.size(if (compact) 48.dp else 64.dp).clip(RoundedCornerShape(12.dp))
-                            .background(Color.White.copy(alpha = 0.12f)), contentAlignment = Alignment.Center
-                    ) {
-                        if (avatarRequest != null) {
-                            AsyncImage(model = avatarRequest, contentDescription = profileName,
-                                modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                        } else {
-                            Text(profileName.take(1).uppercase(), color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    Text(profileName, color = Color.White.copy(alpha = 0.72f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+                Spacer(Modifier.height(24.dp))
+                Heading(title, 33)
                 Spacer(Modifier.height(12.dp))
-                Text(title, color = Color.White, fontSize = if (compact) 24.sp else 28.sp,
-                    lineHeight = if (compact) 28.sp else 32.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(8.dp))
-                Text(subtitle, color = Color.White.copy(alpha = 0.72f), fontSize = if (compact) 13.sp else 14.sp,
-                    lineHeight = if (compact) 18.sp else 20.sp)
-                Spacer(Modifier.height(if (compact) 14.dp else 20.dp))
+                Label(subtitle, 15, color = Mist, bold = false, lines = 3)
+                Spacer(Modifier.height(24.dp))
                 Row(
                     Modifier.semantics(mergeDescendants = true) {
                         contentDescription = "PIN entry"
@@ -157,23 +128,23 @@ fun ProfilePinEntryScreen(
                         val filled = index < enteredPin.length
                         val active = index == enteredPin.length && inputEnabled
                         Box(
-                            Modifier.size(if (compact) 40.dp else 44.dp, if (compact) 44.dp else 50.dp)
-                                .background(NetflixBlack, RoundedCornerShape(9.dp))
+                            Modifier.size(56.dp, 56.dp)
+                                .background(if (filled) Lilac.copy(.22f) else Frost, CircleShape)
                                 .border(if (active) 2.dp else 1.dp,
-                                    if (active) Color.White else Color.White.copy(alpha = 0.32f), RoundedCornerShape(9.dp)),
+                                    if (active) Lilac else Color.White.copy(alpha = 0.32f), CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
                             if (filled) Box(Modifier.size(10.dp).background(Color.White, CircleShape))
                         }
                     }
                 }
-                Box(Modifier.fillMaxWidth().height(if (compact) 44.dp else 56.dp).padding(top = 12.dp)) {
+                Box(Modifier.fillMaxWidth().height(56.dp).padding(top = 12.dp)) {
                     Text(errorMessage ?: "Use the number keys or the keypad.",
                         color = if (errorMessage == null) Color.White.copy(alpha = 0.6f) else Color(0xFFFFB8B8),
                         fontSize = 12.sp, lineHeight = 17.sp, maxLines = 2)
                 }
             }
-            Column(Modifier.width(220.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)) {
+            Column(Modifier.width(274.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 repeat(4) { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         repeat(3) { col ->
@@ -181,7 +152,7 @@ fun ProfilePinEntryScreen(
                             PinKeyButton(
                                 label = keyLabels[index],
                                 onClick = { editEntry(keyLabels[index]) },
-                                modifier = Modifier.size(68.dp, keyHeight).focusRequester(keyRequesters[index])
+                                modifier = Modifier.size(86.dp, keyHeight).focusRequester(keyRequesters[index])
                                     .focusProperties {
                                         left = keyRequesters[row * 3 + (col + 2) % 3]
                                         right = keyRequesters[row * 3 + (col + 1) % 3]
@@ -203,7 +174,7 @@ fun ProfilePinEntryScreen(
                     },
                     dimmed = !inputEnabled || enteredPin.length != 4)
                 PinKeyButton("Back", onClick = onBack,
-                    modifier = Modifier.fillMaxWidth().height(if (compact) 32.dp else 36.dp).focusRequester(backRequester)
+                    modifier = Modifier.fillMaxWidth().height(39.dp).focusRequester(backRequester)
                         .focusProperties {
                             up = submitRequester
                             down = if (onRemovePin != null) removeRequester else keyRequesters[0]
@@ -211,7 +182,7 @@ fun ProfilePinEntryScreen(
                         })
                 if (onRemovePin != null) {
                     PinKeyButton("Turn off profile lock", onClick = onRemovePin,
-                        modifier = Modifier.fillMaxWidth().height(if (compact) 32.dp else 36.dp).focusRequester(removeRequester)
+                        modifier = Modifier.fillMaxWidth().height(39.dp).focusRequester(removeRequester)
                             .focusProperties {
                                 up = backRequester; down = keyRequesters[0]
                                 left = FocusRequester.Cancel; right = FocusRequester.Cancel
@@ -241,12 +212,12 @@ private fun PinKeyButton(
         },
         shape = ClickableSurfaceDefaults.shape(pillShape),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = Color.White,
+            containerColor = Color.White.copy(.13f),
             focusedContainerColor = Color.White),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f)
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(label, color = NetflixBlack.copy(alpha = if (dimmed) 0.45f else 1f),
+            Text(label, color = (if (focused) Night else Color.White).copy(alpha = if (dimmed) .54f else 1f),
                 fontSize = if (label.length == 1) 20.sp else 13.sp, lineHeight = if (label.length == 1) 24.sp else 18.sp,
                 fontWeight = FontWeight.SemiBold, maxLines = 1,
                 style = androidx.compose.ui.text.TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)))

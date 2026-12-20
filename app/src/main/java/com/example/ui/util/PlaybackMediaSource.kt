@@ -8,7 +8,6 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import com.example.data.NetMirrorStream
@@ -24,12 +23,7 @@ fun playbackMediaSource(
     subtitleLanguage: String,
     url: String = stream.url
 ): MediaSource {
-    val http = DefaultHttpDataSource.Factory()
-        .setUserAgent(stream.headers["User-Agent"] ?: "Mozilla/5.0")
-        .setAllowCrossProtocolRedirects(true)
-        .setConnectTimeoutMs(30_000)
-        .setReadTimeoutMs(90_000)
-        .setDefaultRequestProperties(stream.headers.filterKeys { !it.equals("Cookie", true) && !it.equals("Authorization", true) })
+    val http = com.example.data.ScopedPlaybackHttp.factory(stream.headers)
     val item = MediaItem.Builder().setUri(url).setMediaId(mediaId)
     streamMimeTypeForUrl(url)?.let(item::setMimeType)
     // HLS subtitle playlists belong to the manifest, not the single-file VTT loader.

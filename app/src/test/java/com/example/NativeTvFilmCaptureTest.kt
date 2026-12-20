@@ -106,10 +106,13 @@ class NativeTvFilmCaptureTest {
   val play=androidx.compose.runtime.remember{androidx.compose.ui.focus.FocusRequester()}
   val progress=androidx.compose.runtime.remember{androidx.compose.ui.focus.FocusRequester()}
   androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(Color.Black)) {
-   com.example.ui.screens.player.PlayerTopBar(movies.first{it.type=="Series"},1,1,"The beginning",null,true,true,false,{},{},{})
-   androidx.compose.foundation.layout.Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter)) {
-    com.example.ui.screens.player.PlayerBottomControls(player,true,null,emptyList(),movie=movies.first{it.type=="Series"},currentSeason=1,currentEpisode=1,isTvShow=true,selectedSubLang="Off",playButtonRequester=play,progressRequester=progress,onTogglePlay={},onUserActivity={},onSelectSubtitle={},onOpenSubtitleSettings={})
-   }
+   val movie = movies.first { it.type == "Series" }
+   val cursor = androidx.compose.runtime.remember { mutableStateOf<Long?>(null) }
+   com.example.ui.screens.player.ReelPlayerControls(
+    player, movie, vm, movie.logoUrl, "S1 E1  The beginning", "S1 E2", false, true, false,
+    "English", "Off", null, emptyList(), play, progress, cursor.value, { cursor.value = it },
+    {}, {}, {}, {}, {}, {}, {}
+   )
    androidx.compose.runtime.LaunchedEffect(Unit){play.requestFocus()}
   }
  }

@@ -2,11 +2,15 @@
 
 The active player is `ui/screens/player/PlayerScreen.kt`.
 
-Seek previews show a three-frame 16:9 filmstrip with a sliding white outline. The timeline interpolates remote seek changes and samples playback position on display frames. Both directions enter scrubbing from the focused timeline; confirm commits the selected position.
+Seek previews show a curved 16:9 filmstrip sliding beneath a fixed white outline. The timeline interpolates remote seek changes and samples playback position on display frames. Both directions enter scrubbing from the focused timeline; confirm commits the selected position.
 
 Advertised thumbnail tracks retain their original sprite coordinates, image aspect ratio, signed query strings and stream headers. WebVTT can point to a sprite rectangle or a whole image. The movie backdrop is no longer used as a scene preview.
 
-When a route has no usable storyboard, `SeekFrameExtractor` follows the lowest video HLS rendition and decodes the selected segment locally. `.js`, `.jpg` and `.ts` are treated as opaque segment names. Supported inputs include MPEG-TS, fragmented MP4 initialization segments, byte ranges and issued AES-128 identity keys. Extraction starts only while seeking, after a 250 ms settling delay, and caches frames. It does not seek or change the playback player. Download and cache sizes are bounded. Unsupported codecs, SAMPLE-AES and encrypted MP4 initialization can leave a preview unavailable; there is no substitute poster. Android decoder behavior still needs validation on the target TV.
+The filmstrip loads each visible storyboard sheet once. Missing images, invalid rectangles and fully black or transparent tiles fall back individually to video extraction at their cue start. Healthy neighboring tiles remain visible. While a preview is pending or unavailable, the card displays its timestamp. A black keyframe triggers a nearby sample within the downloaded segment before the player gives up.
+
+For recent scenes the TV samples its video texture once per ten-second interval while unprotected video is ready. Each player session keeps at most 24 nonblank samples (under 3.4 MiB). A sample can only fill a card containing its playback time. Changing titles or episodes starts a fresh history.
+
+For missing scenes `SeekFrameExtractor` can use the current Media3 VOD playlist without reloading the master. If that timeline is unavailable or uses encrypted segments, it looks up the lowest video HLS rendition. HTTPS redirects are bounded and validated. Relative segment paths use the final manifest URL and cross-origin requests omit cookies and authorization. The extractor decodes the selected segment locally. `.js`, `.jpg` and `.ts` are treated as opaque segment names. Supported inputs include MPEG-TS, fragmented MP4 initialization segments, byte ranges and issued AES-128 identity keys. Extraction starts only while seeking, after a 250 ms settling delay, and caches frames. It does not seek or change the playback player. Download and cache sizes are bounded. Unsupported codecs, SAMPLE-AES and encrypted MP4 initialization can leave a preview unavailable; there is no substitute poster. Android decoder behavior still needs validation on the target TV.
 
 Media play/pause keys act on their first press while revealing hidden controls. Held toggle/next keys act once; held seek keys may repeat. Matching wake-confirm key-up events are consumed to prevent a newly focused button from undoing the first action.
 

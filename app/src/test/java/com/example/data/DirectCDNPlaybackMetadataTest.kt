@@ -15,6 +15,34 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [28])
 class DirectCDNPlaybackMetadataTest {
+    @Test fun catalogResolutionDoesNotReadAssetsOnTheCallingThread() = runBlocking {
+        val caller = Thread.currentThread()
+        val assetThreads = java.util.concurrent.CopyOnWriteArrayList<Thread>()
+        val directory = java.nio.file.Files.createTempDirectory("tv-resolver-io").toFile()
+        val context = object : android.content.ContextWrapper(RuntimeEnvironment.getApplication()) {
+            override fun getApplicationContext(): Context = this
+            override fun getFilesDir(): java.io.File = directory
+            override fun getAssets(): android.content.res.AssetManager {
+                assetThreads += Thread.currentThread()
+                return super.getAssets()
+            }
+        }
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                .code(503).message("unavailable").body("Unavailable".toResponseBody()).build()
+        }.build()
+        val resolver = DirectCDNResolver(context, client)
+        assetThreads.clear()
+        val movie = Movie(id = "95057", title = "Superman & Lois", year = "2021",
+            type = "Series", duration = "Series", description = "", backdropUrl = "", posterUrl = "")
+        try {
+            try { resolver.resolveStream(movie, season = 1, episode = 1) }
+            catch (_: java.io.IOException) { }
+            assertTrue("The resolver must load its catalog", assetThreads.isNotEmpty())
+            assertTrue("Cold catalog parsing must leave the UI caller", assetThreads.none { it == caller })
+        } finally { directory.deleteRecursively() }
+    }
+
     @Test fun publicMasterRetainsAlternateAudioAndCachesWithoutStoredSession() = runBlocking {
         val context = RuntimeEnvironment.getApplication()
         context.getSharedPreferences("directcdn_prefs", Context.MODE_PRIVATE).edit().clear().commit()

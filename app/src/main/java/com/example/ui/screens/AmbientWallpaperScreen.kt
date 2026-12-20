@@ -1,31 +1,23 @@
 @file:OptIn(androidx.tv.material3.ExperimentalTvMaterial3Api::class, androidx.tv.foundation.ExperimentalTvFoundationApi::class)
 package com.example.ui.screens
 
-import com.example.ui.components.NetflixProLogoGeometry
+import com.example.ui.reel.*
+import com.example.ui.components.ReadyArtwork
+import com.example.ui.util.TvImagePolicy
+import androidx.compose.ui.text.style.TextOverflow
 
 import android.app.Activity
 import android.content.Context
 import android.os.PowerManager
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.*
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
@@ -35,7 +27,6 @@ import androidx.compose.ui.input.key.*
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -43,17 +34,15 @@ import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Text
 import coil.compose.AsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import coil.size.Size
-import com.example.R
 import com.example.model.Movie
 import com.example.ui.theme.NetflixBlack
-import com.example.ui.theme.NetflixRed
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import java.text.SimpleDateFormat
@@ -173,7 +162,7 @@ fun AmbientWallpaperScreen(
         }
         // Prefetch next movie's logo for instant display
         val nextMovie = wallpaperMovies.getOrNull((currentIndex + 1) % wallpaperMovies.size)
-        if (nextMovie != null && tmdbRepo.getCachedLogo(nextMovie.id).isNullOrBlank()) {
+        if (nextMovie != null && nextMovie.logoUrl.isNullOrBlank() && tmdbRepo.getCachedLogo(nextMovie.id).isNullOrBlank()) {
             val isTvNext = nextMovie.type.equals("Series", ignoreCase = true)
             tmdbRepo.fetchLogoUrl(nextMovie.id.toLongOrNull() ?: 0L, isTvNext)
         }
@@ -253,7 +242,7 @@ fun AmbientWallpaperScreen(
     // manually so they can be paused when the screen is hidden — using
     // rememberInfiniteTransition would keep ticking even when the screensaver
     // is in the background, which is a real battery cost.
-    var kenBurnsPhase by remember { mutableFloatStateOf(0f) }
+    var kenBurnsPhase by remember { mutableFloatStateOf(1.05f) }
     var driftPhase by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(isResumed) {
         if (!isResumed) return@LaunchedEffect
@@ -263,17 +252,15 @@ fun AmbientWallpaperScreen(
         while (isActive && isResumed) {
             val nowNanos = androidx.compose.runtime.withFrameNanos { it }
             val totalSeconds = ((nowNanos - startNanos) / 1_000_000_000.0)
-            // Map 0..28s -> 0..PI (sin gives smooth 0..1..0 reverse).
-            kenBurnsPhase = (1.0 + 0.06 * kotlin.math.sin(
-                (totalSeconds / 28.0) * kotlin.math.PI
+            // Leave enough image beyond the viewport for the lateral drift.
+            kenBurnsPhase = (1.05 + 0.028 * kotlin.math.sin(
+                (totalSeconds / 14.0) * kotlin.math.PI
             )).toFloat()
-            driftPhase = (8.0 * kotlin.math.sin(
-                (totalSeconds / 60.0) * kotlin.math.PI
+            driftPhase = (screenWidthPx * .006 * kotlin.math.sin(
+                (totalSeconds / 30.0) * kotlin.math.PI
             )).toFloat()
         }
     }
-    val scaleAnim = kenBurnsPhase
-    val driftAnim = driftPhase
 
     val focusRequester = remember { FocusRequester() }
 
@@ -289,224 +276,87 @@ fun AmbientWallpaperScreen(
             .fillMaxSize()
             .background(Color.Black)
             .focusRequester(focusRequester)
-            .focusable()
             .onPreviewKeyEvent { keyEvent ->
                 if (keyEvent.type == KeyEventType.KeyDown) {
                     onDismiss()
                     true
                 } else false
             }
+            .focusable()
             .zIndex(9999f)
     ) {
-        // 1. High Resolution Backdrop with smooth crossfade.
-        // Use AnimatedContent so the old wallpaper stays alive until the new one
-        // is fully faded in (no pop or black flash), and cap Coil's decode to
-        // the actual screen size so we never blow 16MB of RAM on a 4K image.
-        AnimatedContent(
-            targetState = currentMovie.id,
-            transitionSpec = {
-                fadeIn(animationSpec = tween(1000, easing = LinearEasing))
-                    .togetherWith(fadeOut(animationSpec = tween(1000, easing = LinearEasing)))
-            },
-            label = "backdropCrossfade"
-        ) { movieId ->
-            val backdropUrl = currentMovie.backdropUrl.ifBlank { currentMovie.posterUrl }
-            val backdropRequest = remember(movieId, backdropUrl) {
-                ImageRequest.Builder(context)
-                    .data(backdropUrl)
-                    .size(Size(screenWidthPx, screenHeightPx))
-                    .crossfade(1000)
-                    .memoryCacheKey("ambient_backdrop_$movieId")
-                    .memoryCachePolicy(CachePolicy.ENABLED)
-                    .diskCachePolicy(CachePolicy.ENABLED)
-                    .build()
-            }
-            AsyncImage(
-                model = backdropRequest,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        scaleX = scaleAnim
-                        scaleY = scaleAnim
-                        translationX = driftAnim
-                        translationY = driftAnim * 0.5f
-                        alpha = 1f
+        // Keep the previous image until the new one is decoded. A single crossfade
+        // avoids fading through black and keeps the number of live textures bounded.
+        val backdropUrl = currentMovie.backdropUrl.ifBlank { currentMovie.posterUrl }
+        val lowMemory = remember(context) { TvImagePolicy.isLowMemoryDevice(context) }
+        val backdropRequest = remember(backdropUrl, screenWidthPx, screenHeightPx, lowMemory) {
+            ImageRequest.Builder(context).data(backdropUrl)
+                .size(Size(screenWidthPx, screenHeightPx))
+                .allowRgb565(lowMemory)
+                .crossfade(false)
+                .memoryCachePolicy(CachePolicy.ENABLED)
+                .diskCachePolicy(CachePolicy.ENABLED)
+                .build()
+        }
+        ReadyArtwork(backdropRequest, null, Modifier.fillMaxSize().graphicsLayer {
+            scaleX = kenBurnsPhase
+            scaleY = kenBurnsPhase
+            translationX = driftPhase
+            translationY = driftPhase * .5f
+        }, animateReplacement = !lowMemory)
+
+        ReelStage(background = Color.Transparent) {
+            Box(Modifier.fillMaxSize()
+                .background(Brush.verticalGradient(0f to Night.copy(.68f), .38f to Color.Transparent, 1f to Night.copy(.9f)))
+                .background(Brush.horizontalGradient(0f to Night.copy(.70f), .72f to Color.Transparent)))
+            Box(Modifier.offset(48.dp, 34.dp).graphicsLayer { translationY = driftPhase }) { Wordmark() }
+            Box(Modifier.align(Alignment.TopEnd).offset((-32).dp, 15.dp).size(170.dp)
+                .graphicsLayer { translationX = -driftPhase; translationY = driftPhase }
+                .background(Brush.radialGradient(listOf(Night.copy(.83f), Color.Transparent)))) {
+                androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                    val radius = size.width * .46f
+                    drawCircle(Color.White.copy(.22f), radius, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+                    repeat(60) { i ->
+                        val a = i * Math.PI / 30
+                        val ray = androidx.compose.ui.geometry.Offset(kotlin.math.cos(a).toFloat(), kotlin.math.sin(a).toFloat())
+                        val major = i % 5 == 0
+                        drawLine(if (major) Ice else Color.White.copy(.58f), center + ray * radius,
+                            center + ray * (radius - if (major) 7.dp.toPx() else 3.dp.toPx()), 1.dp.toPx())
                     }
-            )
-        }
-
-        // 3. Top Header: Ambient Netflix Pro Logo & Status
-        Row(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(start = 48.dp, top = 40.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Image(
-                painter = painterResource(id = R.drawable.ic_netflix_n),
-                contentDescription = "NetflixPro",
-                modifier = Modifier
-                    .height(36.dp)
-                    .width(36.dp * NetflixProLogoGeometry.MarkAspectRatio)
-            )
-
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(NetflixRed, Color(0xFF900C13))
-                        )
-                    )
-                    .border(1.dp, Color(0xFFFF4D5A).copy(alpha = 0.6f), RoundedCornerShape(4.dp))
-                    .padding(horizontal = 8.dp, vertical = 3.dp)
-            ) {
-                Text(
-                    text = "PRO AMBIENT",
-                    color = Color.White,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = 1.3.sp
-                )
-            }
-        }
-
-        // 4. Top Right: Dynamic Clock & Date
-        Column(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(end = 48.dp, top = 36.dp)
-                .graphicsLayer {
-                    translationX = -driftAnim * 0.5f
-                    translationY = driftAnim * 0.3f
-                },
-            horizontalAlignment = Alignment.End
-        ) {
-            Text(
-                text = currentTimeString.ifBlank { "12:00 PM" },
-                color = Color.White.copy(alpha = 0.92f),
-                fontSize = 38.sp,
-                fontWeight = FontWeight.Light,
-                letterSpacing = 1.sp
-            )
-            Text(
-                text = currentDateString.ifBlank { "Monday, August 17" },
-                color = Color.White.copy(alpha = 0.65f),
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Normal
-            )
-        }
-
-        // 5. Bottom Section: Movie Title & "Press any key to resume" with Staggered Entrance Animations
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = 48.dp, bottom = 44.dp)
-                .fillMaxWidth(0.7f)
-                .graphicsLayer {
-                    translationX = driftAnim * 0.5f
                 }
-        ) {
-            // 1st: TMDB Logo (or Title) - Animates in First
-            Box(
-                modifier = Modifier.graphicsLayer {
+                Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(currentTimeString, color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                    Text(currentDateString, color = Color.White, fontSize = 10.sp)
+                }
+            }
+            Column(Modifier.align(Alignment.BottomStart).padding(start = 48.dp, bottom = 44.dp).width(444.dp)
+                .graphicsLayer { translationX = driftPhase; translationY = -driftPhase }) {
+                Box(Modifier.width(325.dp).height(98.dp).graphicsLayer {
                     alpha = logoAlpha
                     translationY = logoOffsetY
-                }
-            ) {
-                if (!currentLogoUrl.isNullOrBlank()) {
-                    val logoRequest = remember(currentLogoUrl) {
-                        ImageRequest.Builder(context)
-                            .data(currentLogoUrl)
-                            .crossfade(400)
-                            .memoryCacheKey("ambient_logo_${currentMovie.id}")
-                            .memoryCachePolicy(CachePolicy.ENABLED)
-                            .diskCachePolicy(CachePolicy.ENABLED)
-                            .build()
+                }, contentAlignment = Alignment.BottomStart) {
+                    var ready by remember(currentMovie.id, currentLogoUrl) { mutableStateOf(false) }
+                    if (!ready) Heading(currentMovie.title, 34)
+                    if (!currentLogoUrl.isNullOrBlank()) {
+                        val request = remember(currentLogoUrl) {
+                            ImageRequest.Builder(context).data(currentLogoUrl).size(720, 230).build()
+                        }
+                        AsyncImage(request, currentMovie.title, Modifier.fillMaxSize(),
+                            alignment = Alignment.BottomStart, contentScale = ContentScale.Fit,
+                            onSuccess = { ready = true }, onError = { ready = false })
                     }
-                    AsyncImage(
-                        model = logoRequest,
-                        contentDescription = currentMovie.title,
-                        modifier = Modifier
-                            .height(64.dp)
-                            .widthIn(max = 300.dp),
-                        contentScale = ContentScale.Fit,
-                        alignment = Alignment.CenterStart
-                    )
-                } else {
-                    Text(
-                        text = currentMovie.title,
-                        color = Color.White,
-                        fontSize = 32.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.5.sp
-                    )
                 }
+                Spacer(Modifier.height(19.dp))
+                Kicker(listOf(currentMovie.type, currentMovie.year, currentMovie.rating, currentMovie.duration)
+                    .filter(String::isNotBlank).joinToString("    •    "), Ice, Modifier.graphicsLayer {
+                        alpha = secondRowAlpha
+                        translationY = secondRowOffsetY
+                    })
+                Spacer(Modifier.height(9.dp))
+                Text(currentMovie.description, color = Color.White.copy(.88f), fontSize = 14.sp,
+                    lineHeight = 20.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.graphicsLayer { alpha = descAlpha; translationY = descOffsetY })
             }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // 2nd: Second Row (Metadata & Badges) - Animates in Second
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.graphicsLayer {
-                    alpha = secondRowAlpha
-                    translationY = secondRowOffsetY
-                }
-            ) {
-                Text(
-                    text = currentMovie.type.ifBlank { "Series" },
-                    color = Color.White.copy(alpha = 0.85f),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text("•", color = Color.White.copy(alpha = 0.4f), fontSize = 14.sp)
-                Text(
-                    text = currentMovie.year.ifBlank { "2025" },
-                    color = Color.White.copy(alpha = 0.85f),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text("•", color = Color.White.copy(alpha = 0.4f), fontSize = 14.sp)
-                Box(
-                    modifier = Modifier
-                        .background(Color.White.copy(alpha = 0.15f), RoundedCornerShape(3.dp))
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                ) {
-                    Text(
-                        text = currentMovie.rating.ifBlank { "16" },
-                        color = Color.White,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-                Text("•", color = Color.White.copy(alpha = 0.4f), fontSize = 14.sp)
-                Text(
-                    text = "Ultra HD 4K",
-                    color = Color.White.copy(alpha = 0.65f),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium
-                )
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // 3rd: Description - Animates in Last
-            Text(
-                text = currentMovie.description,
-                color = Color.White.copy(alpha = 0.75f),
-                fontSize = 13.5.sp,
-                maxLines = 2,
-                lineHeight = 19.sp,
-                modifier = Modifier.graphicsLayer {
-                    alpha = descAlpha
-                    translationY = descOffsetY
-                }
-            )
         }
     }
 }

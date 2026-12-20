@@ -374,7 +374,7 @@ class MainActivity : ComponentActivity() {
                                     onComplete = { _ ->
                                         navController.navigate("home") {
                                             popUpTo("profileSetup") { inclusive = true }
-                                            popUpTo("profiles") { inclusive = true }
+                                            launchSingleTop = true
                                         }
                                     },
                                     onCancel = if (hasProfiles) {
@@ -409,11 +409,16 @@ class MainActivity : ComponentActivity() {
                                 if (isLoggedIn) {
                                     ProfileScreen(
                                         viewModel = viewModel,
+                                        onReturnHome = if (navController.previousBackStackEntry?.destination?.route == "home") {
+                                            { navController.popBackStack() }
+                                        } else null,
                                         onProfileSelected = { _ ->
                                             // ProfileLoadingScreen already selected and hydrated this
                                             // profile before its transition. Do not repeat that work here.
-                                            navController.navigate("home") {
-                                                popUpTo("profiles") { inclusive = true }
+                                            if (!navController.popBackStack("home", false)) {
+                                                navController.navigate("home") {
+                                                    popUpTo("profiles") { inclusive = true }
+                                                }
                                             }
                                         },
                                         onEditProfile = { profileId ->
@@ -476,8 +481,9 @@ class MainActivity : ComponentActivity() {
                                 popExitTransition = {
                                     fadeOut(animationSpec = tween(TvMotion.duration(110), easing = FastOutSlowInEasing))
                                 }
-                            ) {
+                            ) { homeEntry ->
                                 HomeScreen(
+                                        pageRequest = homeEntry.savedStateHandle,
                                         onWatchTogether = { showWatchTogether = true },
                                         onOpenCollectionItem = { item ->
                                             viewingOpenJob?.cancel()
@@ -511,7 +517,7 @@ class MainActivity : ComponentActivity() {
                                         navController.navigate("category/$categoryName")
                                     },
                                     onNavigateToProfiles = {
-                                        navController.navigate("profiles")
+                                        navController.navigate("profiles") { launchSingleTop = true }
                                     }
                                 )
                             }
@@ -624,6 +630,13 @@ class MainActivity : ComponentActivity() {
                                 if (movie != null) {
                                     DetailsScreen(
                                         movie = movie,
+                                        onHomePage = { page ->
+                                            val home = runCatching { navController.getBackStackEntry("home") }.getOrNull()
+                                            if (home != null) {
+                                                home.savedStateHandle["reelPage"] = page
+                                                navController.popBackStack("home", false)
+                                            } else navController.popBackStack()
+                                        },
                                         onBack = { navController.popBackStack() },
                                         onPlayMovie = { m, season, episode, epName ->
                                             _isWallpaperActiveState.value = false
